@@ -3,17 +3,59 @@
 A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Nessie catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Nessie, Trino, Spark operator, Superset, Airflow, Airbyte) deploys and passes the smoke test on kind, and all benchmark suites run (Trino engine; Spark engine for TPC-H). Airbyte syncs, Airflow DAG runs and Superset-to-Trino queries are **not** exercised, and the Azure/AWS profiles are untested. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Nessie, Trino, Spark operator, Airbyte, Airflow, Superset) is deployed and verified end to end on kind: Airbyte sync, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+
+## Prerequisites
+| Tool | Why | Notes |
+|---|---|---|
+| Docker runtime | kind nodes, image builds | Docker Desktop, or Colima: `colima start --cpu 4 --memory 12 --disk 40` |
+| `kind`, `kubectl`, `helm` 3.x, `helmfile` ≥ 1.1, `helm-diff` 3.11 | deploy | Helm **4** is not supported yet (`helm plugin install` changed) |
+| `uv` | smoke suite | `brew install uv` (it provisions its own Python ≥ 3.11) |
+| 12 GB RAM for the VM | full `local` stack with Spark jobs and Airbyte syncs | 10 GB runs the stack but thrashes under those jobs. Use the `ci` profile (~4 GB) on small machines |
+
+`make doctor` checks all of the above.
 
 ## Quick start (local)
 ```bash
-make doctor                 # kubectl, helm, helmfile (+helm-diff), docker, kind
-make cluster-up             # kind cluster
-make up PROFILE=local       # deploys in dependency order
-make test                   # smoke: create + query an Iceberg table via Trino
-make bench SUITE=tpch SF=0.01
+make doctor
+make quickstart            # kind cluster + build/load images + deploy everything + smoke suite
 ```
-Small laptop? Disable heavy components in `profiles/local/profile.yaml`, e.g. `components: {airbyte: {enabled: false}}`.
+or step by step:
+```bash
+make cluster-up KIND_CONFIG=kind/kind-ci.yaml   # single-node kind cluster
+make images load-images                         # Superset, Spark, bench, Airbyte stub images
+make up PROFILE=local                           # deploys in dependency order (~15-25 min first time)
+make smoke                                      # verifies every enabled component and the flows between them
+```
+Smaller footprint: `make up PROFILE=ci` deploys only SeaweedFS, CloudNativePG, Nessie, Trino and the Spark operator.
+
+## Using the platform
+```bash
+make ui         # port-forwards: Trino :8080, Nessie :19120, Superset :8088, Airflow :8081, Airbyte :8001, S3 :8333
+make creds      # default logins (Superset/Airflow: admin/admin on the local profile only)
+make sql                            # interactive Trino shell on the Iceberg catalog
+make sql Q="select * from tpch.tiny.nation limit 5"
+make logs COMPONENT=nessie
+make status                         # releases + any unhealthy pods
+```
+- **Query Iceberg**: `make sql`, then `create schema iceberg.demo; create table iceberg.demo.t as select * from tpch.tiny.orders;`. Data files land in the object store (`lakehouse` bucket), catalog state in Nessie, Nessie state in Postgres.
+- **Superset**: register a database with URI `trino://admin@trino.trino.svc.cluster.local:8080/iceberg`.
+- **Airflow**: a `lakehouse_smoke` DAG ships with the platform chart (`charts/lakehouse-core/dags/`). Real DAG delivery (git-sync) is a TODO.
+- **Airbyte**: logs/state use the in-cluster object store. `make airbyte-test` runs a Faker → Postgres sync.
+- **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Nessie catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
+
+## Smoke tests
+`make smoke` runs a [uv](https://docs.astral.sh/uv/)-managed pytest suite (`tests/smoke/`) that only tests components enabled in the profile:
+cluster and pod health → Postgres/storage contracts per consumer → per-component health (Nessie, Trino, Spark operator, Airflow, Superset, Airbyte) → flows (Trino Iceberg round trip, Spark writes / Trino reads, Airflow DAG run, Superset→Trino query, Airbyte sync).
+`make smoke SMOKE_ARGS=--fast` skips the slow flows (Spark job, Airflow DAG, Airbyte sync); the Airbyte flow skips itself when the node lacks ~4.4 GiB of schedulable memory; `SMOKE_ARGS='-k trino'` selects tests. A JUnit report is written to `tests/smoke/smoke-report.xml`.
+
+## Benchmarks
+```bash
+make bench SUITE=tpch ENGINE=trino SF=0.01       # suites: tpch tpcds clickbench iceberg-write concurrency
+make bench SUITE=tpch ENGINE=spark SF=0.01       # Spark engine reads tables loaded by the Trino run first
+make bench-report
+```
+Results are schema-validated JSON in `bench/results/`. Details and caveats: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Concepts
 `components/registry.yaml` (what) · `profiles/<env>/` (which backends, sizing) · `backends/` (per-backend config) · `charts/lakehouse-core` (contracts) — see [AGENTS.md](AGENTS.md) and [docs/](docs/).
@@ -24,11 +66,18 @@ Small laptop? Disable heavy components in `profiles/local/profile.yaml`, e.g. `c
 | azure | ADLS Gen2 | Flexible Server | AKS (`terraform/modules/azure`) |
 | aws | S3 | RDS | EKS (`terraform/modules/aws`) |
 
+## Make targets
+Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs airbyte-test quickstart new-component`.
+
+## Troubleshooting
+- **Pods Pending / `Insufficient memory`, API server timeouts**: the full stack plus a Spark job or Airbyte sync needs a 12 GB VM. On smaller VMs scale Trino and Superset to 0 for those jobs, or use the `ci` profile.
+- **Stopped and restarted the VM**: start Colima, then `docker start lakehouse-control-plane`; pods recover on their own after a few minutes (Postgres and Nessie first).
+- **`helm plugin install` fails**: you have Helm 4; install 3.17.
+- **Images not found in kind**: `make images load-images`.
+- More: `.claude/skills/troubleshoot` and [docs/next-steps.md](docs/next-steps.md).
+
 ## AI-friendly by design
 `AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
-
-## Benchmarks
-TPC-H, TPC-DS, ClickBench, Iceberg write throughput and concurrency scaling — [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Contributing
 `make validate` must pass. Add components/backends via the skills or [docs/extending.md](docs/extending.md). Licensed Apache-2.0.

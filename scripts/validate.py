@@ -79,7 +79,7 @@ for b in sorted(storage_backends):
 
 # 5. secret smell (cheap; CI also runs gitleaks)
 pat = re.compile(r"(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|password\s*[:=]\s*[\"']?[A-Za-z0-9/+]{16,})", re.I)
-skip = {".git", ".terraform", "node_modules"}
+skip = {".git", ".terraform", "node_modules", ".venv", "__pycache__", ".pytest_cache"}
 for dp, dn, fn in os.walk(ROOT):
     dn[:] = [d for d in dn if d not in skip]
     for f in fn:

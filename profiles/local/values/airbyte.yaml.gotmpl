@@ -1,2 +1,9 @@
 # Airbyte is the heaviest component locally; disable in profile.yaml (components.airbyte.enabled=false) on small machines.
 resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {memory: 2Gi}}
+# Sync pods default to ~6 GiB of requests (orchestrator 2Gi + source 1Gi + destination 1Gi + init 2Gi), which cannot
+# schedule next to the rest of the stack on a 10 GB VM. Faker -> Postgres needs far less.
+global:
+  jobs:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: "1", memory: 1Gi}

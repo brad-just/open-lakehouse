@@ -1,0 +1,16 @@
+{{- /* DAGs shipped with the platform (charts/lakehouse-core/dags/*.py), mounted by components/airflow. */}}
+{{- range .Values.consumers }}
+{{- if eq .name "airflow" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airflow-dags
+  namespace: {{ .namespace }}
+data:
+{{- range $path, $_ := $.Files.Glob "dags/*.py" }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
