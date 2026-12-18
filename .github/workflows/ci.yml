@@ -14,10 +14,11 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install pyyaml jsonschema
       - uses: azure/setup-helm@v4
+        with: {version: v3.17.0}   # helm 4 changes plugin install (--verify) and is untested here
       - name: Install helmfile + helm-diff
         run: |
-          helm plugin install https://github.com/databus23/helm-diff
-          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v0.171.0/helmfile_0.171.0_linux_amd64.tar.gz
+          helm plugin install https://github.com/databus23/helm-diff --version v3.11.0
+          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - uses: hashicorp/setup-terraform@v3
       - run: make validate
@@ -52,12 +53,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
+        with: {version: v3.17.0}   # helm 4 changes plugin install (--verify) and is untested here
       - uses: helm/kind-action@v1
         with: {cluster_name: lakehouse}
       - name: Install helmfile + helm-diff
         run: |
-          helm plugin install https://github.com/databus23/helm-diff
-          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v0.171.0/helmfile_0.171.0_linux_amd64.tar.gz
+          helm plugin install https://github.com/databus23/helm-diff --version v3.11.0
+          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - run: helmfile -e ci apply --skip-diff-on-install --suppress-secrets
       - run: scripts/smoke.sh ci
