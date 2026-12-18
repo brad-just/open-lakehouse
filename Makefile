@@ -59,4 +59,5 @@ images: ## Build container images locally (spark, superset, bench)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
+	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .

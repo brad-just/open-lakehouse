@@ -1,15 +1,22 @@
-# Airbyte (chart 1.9.x) can only write logs/state to AWS S3, GCS, Azure Blob or its OWN bundled MinIO StatefulSet:
-# the `s3` type ignores AWS_ENDPOINT_URL (verified: it called real AWS S3), so it cannot target SeaweedFS.
-# On the local profile Airbyte therefore needs a MinIO-compatible image for that bundled StatefulSet. The official
-# minio images are no longer pullable, and which community image to trust is YOUR decision, so none is baked in:
-#   profiles/local/profile.yaml ->  images: {airbyteMinio: "<repository>:<tag>"}   (pin a tag; must contain /bin/mc and a shell)
-{{- $img := required "Airbyte on the local profile needs images.airbyteMinio (repository:tag) — see backends/storage/seaweedfs/airbyte.yaml.gotmpl" (dig "images" "airbyteMinio" "" .Values) }}
+# Airbyte (chart 1.9.x) only supports S3/GCS/Azure Blob or its "minio" type. The `s3` type ignores AWS_ENDPOINT_URL
+# (verified: it called real AWS), but the `minio` type honours global.storage.minio.endpoint, so on the in-cluster
+# backend we use that type and point it at SeaweedFS's S3 API. Credentials come from the platform's
+# `lakehouse-storage` Secret (keys access-key / secret-key); logs and state go to the shared lakehouse bucket.
+# The chart still deploys a MinIO StatefulSet and a bucket pod unconditionally: docker/airbyte-minio-stub replaces
+# that image with a no-op (build + `kind load` via `make images`).
 minio:
   image:
-    repository: {{ regexReplaceAll ":[^:/]+$" $img "" }}
-    tag: {{ regexReplaceAll "^.*:" $img "" | quote }}
+    repository: {{ dig "images" "airbyteMinioStub" "open-lakehouse/airbyte-minio-stub" .Values }}
+    tag: {{ dig "images" "airbyteMinioStubTag" "dev" .Values | quote }}
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {cpu: 100m, memory: 64Mi}
 global:
   storage:
     type: minio
-    # Buckets created by the chart's bucket job (it hardcodes these two names).
-    bucket: {log: airbyte-dev-logs, state: state-storage, workloadOutput: state-storage}
+    storageSecretName: lakehouse-storage
+    bucket: {log: {{ .Values.storage.bucket }}, state: {{ .Values.storage.bucket }}, workloadOutput: {{ .Values.storage.bucket }}}
+    minio:
+      endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+      accessKeyIdSecretKey: access-key
+      secretAccessKeySecretKey: secret-key
