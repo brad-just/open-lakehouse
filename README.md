@@ -8,10 +8,10 @@ Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNat
 ## Prerequisites
 | Tool | Why | Notes |
 |---|---|---|
-| Docker runtime | kind nodes, image builds | Docker Desktop, or Colima: `colima start --cpu 4 --memory 10 --disk 40` |
+| Docker runtime | kind nodes, image builds | Docker Desktop, or Colima: `colima start --cpu 4 --memory 12 --disk 40` |
 | `kind`, `kubectl`, `helm` 3.x, `helmfile` ≥ 1.1, `helm-diff` 3.11 | deploy | Helm **4** is not supported yet (`helm plugin install` changed) |
 | `uv` | smoke suite | `brew install uv` (it provisions its own Python ≥ 3.11) |
-| ~10 GB RAM for the VM | full `local` stack | Use the `ci` profile (~4 GB) on small machines |
+| 12 GB RAM for the VM | full `local` stack with Spark jobs and Airbyte syncs | 10 GB runs the stack but thrashes under those jobs. Use the `ci` profile (~4 GB) on small machines |
 
 `make doctor` checks all of the above.
 
@@ -47,7 +47,7 @@ make status                         # releases + any unhealthy pods
 ## Smoke tests
 `make smoke` runs a [uv](https://docs.astral.sh/uv/)-managed pytest suite (`tests/smoke/`) that only tests components enabled in the profile:
 cluster and pod health → Postgres/storage contracts per consumer → per-component health (Nessie, Trino, Spark operator, Airflow, Superset, Airbyte) → flows (Trino Iceberg round trip, Spark writes / Trino reads, Airflow DAG run, Superset→Trino query, Airbyte sync).
-`make smoke SMOKE_ARGS=--fast` skips the slow flows (Spark job, Airflow DAG, Airbyte sync); `SMOKE_ARGS='-k trino'` selects tests. A JUnit report is written to `tests/smoke/smoke-report.xml`.
+`make smoke SMOKE_ARGS=--fast` skips the slow flows (Spark job, Airflow DAG, Airbyte sync); the Airbyte flow skips itself when the node lacks ~4.4 GiB of schedulable memory; `SMOKE_ARGS='-k trino'` selects tests. A JUnit report is written to `tests/smoke/smoke-report.xml`.
 
 ## Benchmarks
 ```bash
@@ -70,7 +70,7 @@ Results are schema-validated JSON in `bench/results/`. Details and caveats: [doc
 Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs airbyte-test quickstart new-component`.
 
 ## Troubleshooting
-- **Pods Pending / `Insufficient memory`**: the full stack needs ~8 GB free in the VM. Scale Trino and Superset to 0 while running Airbyte syncs, or use the `ci` profile.
+- **Pods Pending / `Insufficient memory`, API server timeouts**: the full stack plus a Spark job or Airbyte sync needs a 12 GB VM. On smaller VMs scale Trino and Superset to 0 for those jobs, or use the `ci` profile.
 - **Stopped and restarted the VM**: start Colima, then `docker start lakehouse-control-plane`; pods recover on their own after a few minutes (Postgres and Nessie first).
 - **`helm plugin install` fails**: you have Helm 4; install 3.17.
 - **Images not found in kind**: `make images load-images`.

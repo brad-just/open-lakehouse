@@ -1,4 +1,4 @@
-# Plan: startup smoke-test suite
+# Startup smoke-test suite (design notes; implemented in tests/smoke, run with `make smoke`)
 
 **Goal:** one command that, after `make up`, proves every enabled component is up and that the cross-component paths work, with a pass/fail/skip report that is readable by humans, CI and agents.
 
