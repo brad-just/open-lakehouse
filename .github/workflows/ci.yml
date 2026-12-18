@@ -62,7 +62,8 @@ jobs:
           curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - run: helmfile -e ci apply --skip-diff-on-install --suppress-secrets
-      - run: scripts/smoke.sh ci
+      - uses: astral-sh/setup-uv@v5
+      - run: make smoke PROFILE=ci SMOKE_ARGS='--fast'
       - name: Dump state on failure
         if: failure()
         run: kubectl get pods -A; kubectl get events -A --sort-by=.lastTimestamp | tail -50

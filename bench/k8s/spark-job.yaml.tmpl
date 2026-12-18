@@ -27,6 +27,8 @@ ${SPARK_STORAGE_CONF}
       - {name: AWS_REGION, value: us-east-1}
       - {name: BENCH_STORAGE_BACKEND, value: "${BENCH_STORAGE_BACKEND}"}
       - {name: BENCH_POSTGRES_BACKEND, value: "${BENCH_POSTGRES_BACKEND}"}
+      - {name: BENCH_ONLY, value: "${BENCH_ONLY}"}      # optional regex over query ids (debugging)
+      - {name: BENCH_RUNS, value: "${BENCH_RUNS}"}      # optional repetitions per query (default 3)
   executor:
     instances: 1
     cores: 1

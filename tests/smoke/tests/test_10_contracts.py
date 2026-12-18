@@ -1,0 +1,45 @@
+"""L1: the Postgres and storage contracts (docs/contracts.md) hold for every consumer."""
+import boto3
+import psycopg
+import pytest
+from botocore.config import Config
+
+from lakehouse_smoke import env
+
+DB_KEYS = {"host", "port", "database", "username", "password", "jdbc-url", "uri", "connection"}
+
+
+def consumers(kind):
+    return [c for c, v in env.registry().items() if kind in (v.get("uses") or []) and env.enabled(c)]
+
+
+@pytest.mark.parametrize("comp", consumers("postgres") or [pytest.param("none", marks=pytest.mark.skip)])
+def test_postgres_contract(comp):
+    ns = env.namespace(comp)
+    s = env.wait_for(lambda: env.secret(ns, f"{comp}-db"), what=f"secret {comp}-db")
+    assert DB_KEYS <= set(s), f"{comp}-db missing keys {DB_KEYS - set(s)}"
+    if env.profile()["postgres"]["backend"] != "in-cluster":
+        pytest.skip("login check implemented for the in-cluster Postgres only")
+    host, port = env.endpoint("lakehouse-system", "lakehouse-pg-rw", 5432)
+    with psycopg.connect(host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"],
+                         connect_timeout=15) as conn:
+        assert conn.execute("select 1").fetchone() == (1,)
+
+
+@pytest.mark.parametrize("comp", consumers("storage") or [pytest.param("none", marks=pytest.mark.skip)])
+def test_storage_contract(comp):
+    s = env.wait_for(lambda: env.secret(env.namespace(comp), "lakehouse-storage"), what="lakehouse-storage")
+    assert {"endpoint", "bucket"} <= set(s)
+
+
+@pytest.mark.component("seaweedfs")
+def test_s3_roundtrip(run_id):
+    s = env.secret(env.namespace("nessie"), "lakehouse-storage")
+    h, p = env.endpoint("seaweedfs", "seaweedfs-all-in-one", 8333)
+    c = boto3.client("s3", endpoint_url=f"http://{h}:{p}", aws_access_key_id=s["access-key"],
+                     aws_secret_access_key=s["secret-key"], region_name="us-east-1",
+                     config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 2}))
+    key = f"smoke/{run_id}.txt"
+    c.put_object(Bucket=s["bucket"], Key=key, Body=b"hello")
+    assert c.get_object(Bucket=s["bucket"], Key=key)["Body"].read() == b"hello"
+    c.delete_object(Bucket=s["bucket"], Key=key)

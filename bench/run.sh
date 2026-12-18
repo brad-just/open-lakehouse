@@ -11,6 +11,7 @@ JOB="bench-$SUITE-$ENGINE-$(date +%s)"
 BENCH_STORAGE_BACKEND=$(scripts/profile-get.py "$PROFILE" storage.backend)
 BENCH_POSTGRES_BACKEND=$(scripts/profile-get.py "$PROFILE" postgres.backend)
 BENCH_TRINO_WORKERS=$(kubectl -n trino get deploy trino-worker -o jsonpath='{.spec.replicas}' 2>/dev/null || echo 0)
+export BENCH_ONLY=${BENCH_ONLY:-} BENCH_RUNS=${BENCH_RUNS:-}
 export JOB SUITE ENGINE SF PROFILE BENCH_STORAGE_BACKEND BENCH_POSTGRES_BACKEND BENCH_TRINO_WORKERS
 mkdir -p bench/results
 OUT="bench/results/$JOB.json"
