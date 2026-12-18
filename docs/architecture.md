@@ -18,7 +18,7 @@ Superset ◄── Trino ┘            Airflow orchestrates Spark/Airbyte
 envsubst → typed profile layers · deploy order from `needs` · contract chart instead of per-cloud Key Vault wiring · CI renders all profiles and runs an e2e smoke on kind · optional observability · benchmark framework · Renovate (chart pins stay explicit).
 
 ## Known gaps / TODO
-Local object store is **SeaweedFS** (Apache-2.0) because the MinIO community repo is archived and its container images are no longer pullable.
+Local object store is **SeaweedFS** (Apache-2.0) because the MinIO community repo is archived and, when tested (Dec 2026), the chart's pinned `quay.io/minio` image and other tags could not be pulled (401). Another store can be added as a backend (see `add-backend`).
 Platform creates Postgres databases for every registry component that `uses: [postgres]`, even disabled ones.
 Prerequisites: helm-diff must match your Helm version (v3.11.0 works with Helm 3.17); use `helmfile apply --skip-diff-on-install` on first install (the Makefile does).
 Chart value keys carried over from the Azure repo (Nessie, Airbyte, Airflow metadata secret key `connection`, Trino ADLS auth) are **unverified against a live cluster**. Ingress/TLS, NetworkPolicies, per-component DB roles, Airflow DAG delivery, Superset secret key generation, and Renovate tracking of registry chart pins are open.
