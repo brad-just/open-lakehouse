@@ -1,15 +1,15 @@
-# Airbyte's `minio` storage type deploys its own MinIO StatefulSet (image no longer pullable), so use the `s3` type and
-# point the AWS SDK at SeaweedFS via AWS_ENDPOINT_URL. Credentials come from Secret lakehouse-storage.
-# TODO: unverified that Airbyte honours AWS_ENDPOINT_URL / path-style addressing for log+state writes (see docs).
+# Airbyte (chart 1.9.x) can only write logs/state to AWS S3, GCS, Azure Blob or its OWN bundled MinIO StatefulSet:
+# the `s3` type ignores AWS_ENDPOINT_URL (verified: it called real AWS S3), so it cannot target SeaweedFS.
+# On the local profile Airbyte therefore needs a MinIO-compatible image for that bundled StatefulSet. The official
+# minio images are no longer pullable, and which community image to trust is YOUR decision, so none is baked in:
+#   profiles/local/profile.yaml ->  images: {airbyteMinio: "<repository>:<tag>"}   (pin a tag; must contain /bin/mc and a shell)
+{{- $img := required "Airbyte on the local profile needs images.airbyteMinio (repository:tag) — see backends/storage/seaweedfs/airbyte.yaml.gotmpl" (dig "images" "airbyteMinio" "" .Values) }}
+minio:
+  image:
+    repository: {{ regexReplaceAll ":[^:/]+$" $img "" }}
+    tag: {{ regexReplaceAll "^.*:" $img "" | quote }}
 global:
-  env_vars:
-    AWS_ENDPOINT_URL: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
   storage:
-    type: s3
-    storageSecretName: lakehouse-storage
-    bucket: {log: {{ .Values.storage.bucket }}, state: {{ .Values.storage.bucket }}, workloadOutput: {{ .Values.storage.bucket }}}
-    s3:
-      region: us-east-1
-      authenticationType: credentials
-      accessKeyIdSecretKey: access-key
-      secretAccessKeySecretKey: secret-key
+    type: minio
+    # Buckets created by the chart's bucket job (it hardcodes these two names).
+    bucket: {log: airbyte-dev-logs, state: state-storage, workloadOutput: state-storage}
