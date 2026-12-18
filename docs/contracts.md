@@ -15,7 +15,7 @@ Fulfilled by: `in-cluster` (CloudNativePG, generated passwords, `lookup` keeps t
 
 ## Storage contract
 - **Identity backends (`s3`, `adls`)**: no secret. Pods use IRSA / Azure workload identity via annotated ServiceAccounts (set in `backends/storage/<b>/<component>.yaml.gotmpl`).
-- **`minio`** (local only): Secret `lakehouse-storage` with `endpoint bucket access-key secret-key` in each consuming namespace.
+- **`seaweedfs`** (local only): Secret `lakehouse-storage` with `endpoint bucket access-key secret-key` in each consuming namespace.
 - Warehouse location: `s3://<bucket>/warehouse/` or `abfss://<bucket>@<account>.dfs.core.windows.net/warehouse/`, set in Nessie's values.
 - Engines get object-store config from `backends/storage/<b>/<component>.yaml.gotmpl` (Trino/Nessie/Airbyte/Airflow) and `spark-conf.properties` (Spark jobs).
 

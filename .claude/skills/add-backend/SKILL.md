@@ -1,6 +1,6 @@
 ---
 name: add-backend
-description: Add a new storage, Postgres or secrets backend (e.g. GCS, Cloud SQL, Ceph, external MinIO). Use when asked to support another cloud or storage/database service.
+description: Add a new storage, Postgres or secrets backend (e.g. GCS, Cloud SQL, Ceph, external SeaweedFS). Use when asked to support another cloud or storage/database service.
 ---
 # Add a backend
 

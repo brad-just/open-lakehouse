@@ -3,7 +3,7 @@
 | Component | Chart (pinned in registry) | Uses | Notes |
 |---|---|---|---|
 | cnpg | cloudnative-pg | — | In-cluster Postgres operator |
-| minio | minio/minio | — | Local object storage |
+| seaweedfs | seaweedfs/seaweedfs | — | Local object storage |
 | external-secrets | external-secrets | — | Cloud profiles only |
 | platform | `charts/lakehouse-core` | — | Fulfils DB/storage contracts |
 | nessie | projectnessie/nessie | postgres, storage | Iceberg catalog (REST). Swappable: add another catalog component and repoint engines |

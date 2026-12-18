@@ -1,4 +1,8 @@
 global:
   storage:
     type: azure
-# TODO: Airbyte needs a Blob connection string secret (Azure) — add to the secret-store contract.
+    storageSecretName: airbyte-storage
+    bucket: {log: airbyte-logs, state: airbyte-state, workloadOutput: airbyte-state}
+    azure:
+      connectionStringSecretKey: blob-connection-string
+# TODO: Airbyte needs a Blob connection string in Secret airbyte-storage (add to the storage contract / secret store).

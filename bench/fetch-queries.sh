@@ -10,11 +10,11 @@ mkdir -p "$OUT/tpch" "$OUT/tpcds" "$OUT/clickbench"
 for i in $(seq -w 1 22); do
   curl -fsSL "$RAW/trinodb/trino/$TRINO_REF/testing/trino-benchmark-queries/src/main/resources/sql/trino/tpch/q$i.sql" -o "$OUT/tpch/q$i.sql"
 done
-# TPC-DS: q01..q99 plus Trino's variant files (e.g. q14_1); list via the GitHub contents API is avoided to keep the build offline-friendly.
+# TPC-DS: q01..q99 plus Trino variant files (q14a, q14b, ...); list via the GitHub contents API is avoided to keep the build offline-friendly.
 for i in $(seq -w 1 99); do
-  for suffix in "" _1 _2; do
+  for suffix in "" a b; do
     curl -fsSL "$RAW/trinodb/trino/$TRINO_REF/testing/trino-benchmark-queries/src/main/resources/sql/trino/tpcds/q$i$suffix.sql" -o "$OUT/tpcds/q$i$suffix.sql" 2>/dev/null || rm -f "$OUT/tpcds/q$i$suffix.sql"
   done
 done
-curl -fsSL "$RAW/ClickHouse/ClickBench/$CLICKBENCH_REF/clickhouse/queries.sql" -o "$OUT/clickbench/queries.sql"
+curl -fsSL "$RAW/ClickHouse/ClickBench/$CLICKBENCH_REF/trino/queries.sql" -o "$OUT/clickbench/queries.sql"  # Trino-dialect variant
 echo "fetched: tpch=$(ls "$OUT/tpch" | wc -l) tpcds=$(ls "$OUT/tpcds" | wc -l) clickbench=$(wc -l < "$OUT/clickbench/queries.sql") lines"

@@ -1,5 +1,5 @@
 # Profile: ci — local backends, trimmed to what fits on a GitHub-hosted runner (no Airbyte/Airflow/Superset).
-storage: {backend: minio, bucket: lakehouse}
+storage: {backend: seaweedfs, bucket: lakehouse}
 postgres: {backend: in-cluster}
 secrets: {backend: generated}
 sizing: small

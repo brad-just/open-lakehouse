@@ -12,12 +12,12 @@ metadata:
     helm.sh/resource-policy: keep
 {{- end }}
 {{- end }}
-{{- if and (eq .Values.storage.backend "minio") (not (hasKey $seen "minio")) (ne .Release.Namespace "minio") }}
+{{- if and (eq .Values.storage.backend "seaweedfs") (not (hasKey $seen "seaweedfs")) (ne .Release.Namespace "seaweedfs") }}
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: minio
+  name: seaweedfs
   annotations:
     helm.sh/resource-policy: keep
 {{- end }}

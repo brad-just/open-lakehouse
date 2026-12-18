@@ -15,6 +15,7 @@ environments:
   aws:
     values: [components/registry.yaml, profiles/aws/profile.yaml]
 
+---
 missingFileHandler: Debug
 
 helmDefaults:
@@ -33,25 +34,25 @@ repositories:
 {{- $on := dict }}
 {{- range $name, $c := .Values.components }}
 {{- $enabled := $c.enabled }}
-{{- if and $c.requires $c.requires.storage }}{{ if not (has $.Values.storage.backend $c.requires.storage) }}{{ $enabled = false }}{{ end }}{{ end }}
-{{- if and $c.requires $c.requires.postgres }}{{ if not (has $.Values.postgres.backend $c.requires.postgres) }}{{ $enabled = false }}{{ end }}{{ end }}
-{{- if and $c.requires $c.requires.secrets }}{{ if not (has $.Values.secrets.backend $c.requires.secrets) }}{{ $enabled = false }}{{ end }}{{ end }}
+{{- $r_storage := dig "requires" "storage" (list) $c }}{{ if and $r_storage (not (has $.Values.storage.backend $r_storage)) }}{{ $enabled = false }}{{ end }}
+{{- $r_postgres := dig "requires" "postgres" (list) $c }}{{ if and $r_postgres (not (has $.Values.postgres.backend $r_postgres)) }}{{ $enabled = false }}{{ end }}
+{{- $r_secrets := dig "requires" "secrets" (list) $c }}{{ if and $r_secrets (not (has $.Values.secrets.backend $r_secrets)) }}{{ $enabled = false }}{{ end }}
 {{- $_ := set $on $name $enabled }}
 {{- end }}
 
 releases:
 {{- range $name, $c := .Values.components }}
-{{- if get $on $name }}
+{{- if index $on $name }}
   - name: {{ $name }}
     namespace: {{ $c.namespace }}
     chart: {{ if eq $c.repo "local" }}{{ $c.chart }}{{ else }}{{ $c.repo }}/{{ $c.chart }}{{ end }}
     version: {{ $c.version | quote }}
-    timeout: {{ $c.timeout | default 300 }}
+    timeout: {{ dig "timeout" 300 $c }}
     labels:
       component: {{ $name }}
 {{- $needs := list }}
-{{- range $dep := ($c.needs | default list) }}
-{{- if get $on $dep }}{{ $needs = append $needs (printf "%s/%s" (index $.Values.components $dep).namespace $dep) }}{{ end }}
+{{- range $dep := (dig "needs" (list) $c) }}
+{{- if index $on $dep }}{{ $needs = append $needs (printf "%s/%s" (index $.Values.components $dep).namespace $dep) }}{{ end }}
 {{- end }}
 {{- if $needs }}
     needs:
@@ -61,7 +62,7 @@ releases:
 {{- end }}
     values:
       - components/{{ $name }}/values.yaml.gotmpl
-{{- range $kind := ($c.uses | default list) }}
+{{- range $kind := (dig "uses" (list) $c) }}
       - backends/{{ $kind }}/{{ index $.Values $kind "backend" }}/{{ $name }}.yaml.gotmpl
 {{- end }}
       - profiles/{{ $.Environment.Name }}/values/{{ $name }}.yaml.gotmpl

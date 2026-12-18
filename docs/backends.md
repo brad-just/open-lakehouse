@@ -2,8 +2,8 @@
 
 | Profile | storage | postgres | secrets | cluster |
 |---|---|---|---|---|
-| `local` | MinIO | CloudNativePG | generated | kind (`make cluster-up`) |
-| `ci` | MinIO | CloudNativePG | generated | kind, trimmed components |
+| `local` | SeaweedFS | CloudNativePG | generated | kind (`make cluster-up`) |
+| `ci` | SeaweedFS | CloudNativePG | generated | kind, trimmed components |
 | `azure` | ADLS Gen2 | PostgreSQL Flexible Server | Key Vault | AKS |
 | `aws` | S3 | RDS PostgreSQL | Secrets Manager | EKS |
 

@@ -1,6 +1,6 @@
 # Profile: local — everything in-cluster, runs on kind/k3d on a laptop.
 storage:
-  backend: minio          # minio | s3 | adls
+  backend: seaweedfs          # seaweedfs | s3 | adls
   bucket: lakehouse
 postgres:
   backend: in-cluster     # in-cluster | aws-rds | azure-flexible

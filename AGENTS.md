@@ -1,11 +1,11 @@
 # open-lakehouse — agent guide
 
 A Kubernetes-native open lakehouse: Airbyte → Iceberg (Nessie catalog) on object storage, Spark (operator), Trino, Airflow, Superset.
-Runs 100% in-cluster (MinIO + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
+Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
 
 ## Mental model (read this first)
 1. **Registry** (`components/registry.yaml`) lists components, pinned chart versions, dependencies (`needs`), and which backend contracts they `use`.
-2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (minio|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `secrets`.
+2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (seaweedfs|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `secrets`.
 3. **Contracts** (`docs/contracts.md`): components never talk to a cloud directly. They read Secret `<component>-db` and Secret `lakehouse-storage` (or workload identity). The `platform` chart (`charts/lakehouse-core`) produces these from whichever backend the profile selects.
 4. **Helmfile** (`helmfile.yaml.gotmpl`) generates releases from the registry and layers values:
    `components/<c>/values.yaml.gotmpl` → `backends/<kind>/<backend>/<c>.yaml.gotmpl` → `profiles/<env>/values/<c>.yaml.gotmpl`.

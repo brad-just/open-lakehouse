@@ -1,4 +1,7 @@
+# Heap must sit well below the container limit, otherwise the JVM (chart default 8G) gets OOMKilled.
 coordinator:
-  resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {memory: 2Gi}}
+  jvm: {maxHeapSize: "1536M"}
+  resources: {requests: {cpu: 250m, memory: 1536Mi}, limits: {memory: 2560Mi}}
 worker:
-  resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {memory: 2Gi}}
+  jvm: {maxHeapSize: "2G"}
+  resources: {requests: {cpu: 250m, memory: 2Gi}, limits: {memory: 3Gi}}

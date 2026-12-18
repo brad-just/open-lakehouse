@@ -32,12 +32,26 @@ def load_connector(suite, sf, target):
         run_sql("CREATE TABLE %s.%s.%s AS SELECT * FROM %s.%s.%s" %
                 (CATALOG, target, t, suite["connector_catalog"], sf_schema(sf), t))
 
+def normalize_clickbench(arrow):
+    """The public parquet stores strings as binary, times as epoch seconds and EventDate as an integer day count;
+    ClickBench's Trino queries expect varchar / timestamp / date, so convert before writing the Iceberg table."""
+    import pyarrow as pa, pyarrow.compute as pc
+    for i, f in enumerate(arrow.schema):
+        col = arrow.column(i)
+        if pa.types.is_binary(f.type) or pa.types.is_large_binary(f.type):
+            arrow = arrow.set_column(i, f.name, col.cast(pa.string()))
+        elif f.name in ("EventTime", "ClientEventTime", "LocalEventTime"):
+            arrow = arrow.set_column(i, f.name, pc.multiply(col.cast(pa.int64()), 1000000).cast(pa.timestamp("us")))
+        elif f.name == "EventDate" and pa.types.is_integer(f.type):
+            arrow = arrow.set_column(i, f.name, col.cast(pa.int32()).cast(pa.date32()))
+    return arrow
+
 def load_clickbench(sf, target):
     # Loads `sf` partitions of the public ClickBench parquet into an Iceberg table via pyiceberg (REST catalog = Nessie).
     import io, requests, pyarrow.parquet as pq
     from pyiceberg.catalog import load_catalog
     props = {"type": "rest", "uri": os.environ.get("ICEBERG_REST_URI", "http://nessie.nessie.svc.cluster.local:19120/iceberg/")}
-    if os.environ.get("BENCH_STORAGE_BACKEND") == "minio":   # static creds only exist for local MinIO
+    if os.environ.get("BENCH_STORAGE_BACKEND") == "seaweedfs":   # static creds only exist for local SeaweedFS
         props.update({"s3.endpoint": os.environ["S3_ENDPOINT"], "s3.access-key-id": os.environ["S3_ACCESS_KEY"],
                       "s3.secret-access-key": os.environ["S3_SECRET_KEY"], "s3.path-style-access": "true"})
     cat = load_catalog("lakehouse", **props)
@@ -48,7 +62,7 @@ def load_clickbench(sf, target):
     for i in range(max(1, int(sf))):
         url = "https://datasets.clickhouse.com/hits_compatible/athena_partitioned/hits_%d.parquet" % i
         data = requests.get(url, timeout=600).content
-        arrow = pq.read_table(io.BytesIO(data))
+        arrow = normalize_clickbench(pq.read_table(io.BytesIO(data)))
         if table is None: table = cat.create_table(ident, schema=arrow.schema)
         table.append(arrow)
 
@@ -59,10 +73,16 @@ def timed(sql, schema):
     except Exception as e:  # record failures, never abort the whole suite
         return time.time() - t0, str(e)[:300]
 
-def load_queries(suite):
+def subst(sql, target, sf):
+    # Upstream Trino benchmark queries are templated: "${database}"."${schema}"."${prefix}table", ${scale}
+    return (sql.replace("${database}", CATALOG).replace("${schema}", target)
+               .replace("${prefix}", "").replace("${scale}", repr(float(sf))))
+
+def load_queries(suite, target, sf):
     q = suite["queries"]; base = os.environ.get("BENCH_QUERIES_DIR", "/opt/queries")
     if "dir" in q:
-        return [(os.path.basename(p)[:-4], open(p).read().strip().rstrip(";")) for p in sorted(glob.glob(os.path.join(base, q["dir"], q["pattern"])))]
+        return [(os.path.basename(p)[:-4], subst(open(p).read().strip().rstrip(";"), target, sf))
+                for p in sorted(glob.glob(os.path.join(base, q["dir"], q["pattern"])))]
     lines = [l.strip().rstrip(";") for l in open(os.path.join(base, q["file"])) if l.strip()]
     return [("q%02d" % i, l) for i, l in enumerate(lines)]
 
@@ -89,12 +109,10 @@ def main():
         queries.append({"id": "insert_lineitem", "runs": ins})
         t, e = timed("ALTER TABLE iceberg.%s.li EXECUTE optimize" % target, None)
         queries.append({"id": "optimize", "runs": [t], **({"error": e} if e else {})})
-        t, e = timed("ALTER TABLE iceberg.%s.li EXECUTE expire_snapshots(retention_threshold => '0d')" % target, None)
-        queries.append({"id": "expire_snapshots", "runs": [t], **({"error": e} if e else {})})
     else:
         if not a.skip_load and suite.get("loader") == "trino-connector": load_connector(suite, a.sf, target)
         if not a.skip_load and suite.get("loader") == "clickbench": load_clickbench(a.sf, target)
-        qs = load_queries(suite)
+        qs = load_queries(suite, target, a.sf)
         if suite.get("concurrency_levels"):
             for n in suite["concurrency_levels"]:
                 lat = []; t0 = time.time()

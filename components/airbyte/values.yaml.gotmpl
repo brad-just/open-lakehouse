@@ -1,17 +1,15 @@
 # Chart: airbyte/airbyte. DB from Secret airbyte-db; log/state storage per backend.
 postgresql: {enabled: false}
-minio: {enabled: false}
+seaweedfs: {enabled: false}
 global:
   database:
     type: external
-    host: ""            # overridden by the secret below at runtime
+    host: {{ if eq .Values.postgres.backend "in-cluster" }}lakehouse-pg-rw.lakehouse-system.svc.cluster.local{{ else }}{{ .Values.postgres.host | quote }}{{ end }}
     port: 5432
     database: airbyte_db
     secretName: airbyte-db
     passwordSecretKey: password
     userSecretKey: username
-    hostSecretKey: host
 server:
   livenessProbe: {initialDelaySeconds: 120, failureThreshold: 6}
   readinessProbe: {initialDelaySeconds: 90, failureThreshold: 6}
-# TODO: confirm chart 1.9.x supports hostSecretKey; otherwise set global.database.host from the profile.

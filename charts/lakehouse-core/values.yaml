@@ -1,6 +1,6 @@
 # Normally rendered by Helmfile from the selected profile — see components/platform/values.yaml.gotmpl.
 storage:
-  backend: minio        # minio | s3 | adls
+  backend: seaweedfs        # seaweedfs | s3 | adls
   bucket: lakehouse
   region: us-east-1
   account: ""           # adls

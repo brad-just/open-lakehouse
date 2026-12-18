@@ -1,21 +1,25 @@
 # Generated from the registry + selected profile. Do not hardcode consumers here.
 storage:
   backend: {{ .Values.storage.backend }}
-  bucket: {{ .Values.storage.bucket | default "lakehouse" | quote }}
-  region: {{ .Values.storage.region | default "us-east-1" | quote }}
-  account: {{ .Values.storage.account | default "" | quote }}
+  bucket: {{ (dig "storage" "bucket" "lakehouse" .Values) | quote }}
+  region: {{ (dig "storage" "region" "us-east-1" .Values) | quote }}
+  account: {{ (dig "storage" "account" "" .Values) | quote }}
 postgres:
   backend: {{ .Values.postgres.backend }}
-  host: {{ .Values.postgres.host | default "" | quote }}
-  adminUser: {{ .Values.postgres.adminUser | default "" | quote }}
+  host: {{ (dig "postgres" "host" "" .Values) | quote }}
+  adminUser: {{ (dig "postgres" "adminUser" "" .Values) | quote }}
 secrets:
   backend: {{ .Values.secrets.backend }}
-  keyVaultUrl: {{ .Values.secrets.keyVaultUrl | default "" | quote }}
-  tenantId: {{ .Values.secrets.tenantId | default "" | quote }}
-  region: {{ .Values.secrets.region | default "" | quote }}
+  keyVaultUrl: {{ (dig "secrets" "keyVaultUrl" "" .Values) | quote }}
+  tenantId: {{ (dig "secrets" "tenantId" "" .Values) | quote }}
+  region: {{ (dig "secrets" "region" "" .Values) | quote }}
 consumers:
+  - name: bench          # benchmark Jobs read object-store credentials from here
+    namespace: lakehouse-bench
+    postgres: false
+    storage: true
 {{- range $name, $c := .Values.components }}
-{{- $uses := $c.uses | default list }}
+{{- $uses := dig "uses" (list) $c }}
 {{- if $uses }}
   - name: {{ $name }}
     namespace: {{ $c.namespace }}

@@ -6,6 +6,7 @@ SUITE     ?= tpch
 ENGINE    ?= trino
 SF        ?= 1
 CLUSTER   ?= lakehouse
+KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
 .PHONY: help doctor validate lint cluster-up cluster-down up down diff status test bench bench-report new-component images
@@ -23,14 +24,14 @@ validate: ## Static checks (schemas, graph, backends, secrets, terraform fmt/val
 lint: validate ## Alias for validate
 
 cluster-up: ## Create the local kind cluster (PROFILE=local only)
-	@kind get clusters 2>/dev/null | grep -qx $(CLUSTER) || kind create cluster --config kind/kind-config.yaml
+	@kind get clusters 2>/dev/null | grep -qx $(CLUSTER) || kind create cluster --config $(KIND_CONFIG)
 	@kubectl config use-context kind-$(CLUSTER)
 
 cluster-down: ## Delete the local kind cluster (DESTRUCTIVE: removes all local data)
 	@kind delete cluster --name $(CLUSTER)
 
 up: validate ## Deploy the platform for PROFILE (COMPONENT=name to deploy one)
-	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --suppress-secrets
+	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --skip-diff-on-install --suppress-secrets
 
 diff: ## Show what `up` would change
 	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) diff --suppress-secrets

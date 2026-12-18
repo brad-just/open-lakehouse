@@ -1,8 +1,5 @@
 # Rendered by bench/run.sh with envsubst (JOB SUITE ENGINE SF PROFILE IMAGE).
-apiVersion: v1
-kind: Namespace
-metadata: {name: lakehouse-bench}
----
+# Namespace lakehouse-bench and Secret lakehouse-storage are created by the `platform` release (bench consumer).
 apiVersion: batch/v1
 kind: Job
 metadata: {name: ${JOB}, namespace: lakehouse-bench}
@@ -20,5 +17,9 @@ spec:
             - {name: TRINO_HOST, value: trino.trino.svc.cluster.local}
             - {name: BENCH_PROFILE, value: "${PROFILE}"}
             - {name: BENCH_STORAGE_BACKEND, value: "${BENCH_STORAGE_BACKEND}"}
+            - {name: BENCH_TRINO_WORKERS, value: "${BENCH_TRINO_WORKERS}"}
             - {name: BENCH_POSTGRES_BACKEND, value: "${BENCH_POSTGRES_BACKEND}"}
+            - {name: S3_ENDPOINT, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: endpoint, optional: true}}}
+            - {name: S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: access-key, optional: true}}}
+            - {name: S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: secret-key, optional: true}}}
           resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 2Gi}}

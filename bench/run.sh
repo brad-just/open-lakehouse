@@ -6,9 +6,10 @@ cd "$(dirname "$0")/.."
 [ -f "bench/suites/$SUITE/suite.yaml" ] || { echo "unknown suite: $SUITE (see bench/suites/)"; exit 1; }
 IMAGE=${BENCH_IMAGE:-open-lakehouse/bench:dev}
 JOB="bench-$SUITE-$ENGINE-$(date +%s)"
-BENCH_STORAGE_BACKEND=$(python3 -c "import yaml;print(yaml.safe_load(open('profiles/$PROFILE/profile.yaml'))['storage']['backend'])")
-BENCH_POSTGRES_BACKEND=$(python3 -c "import yaml;print(yaml.safe_load(open('profiles/$PROFILE/profile.yaml'))['postgres']['backend'])")
-export JOB SUITE ENGINE SF PROFILE IMAGE BENCH_STORAGE_BACKEND BENCH_POSTGRES_BACKEND
+BENCH_STORAGE_BACKEND=$(scripts/profile-get.py "$PROFILE" storage.backend)
+BENCH_POSTGRES_BACKEND=$(scripts/profile-get.py "$PROFILE" postgres.backend)
+BENCH_TRINO_WORKERS=$(kubectl -n trino get deploy trino-worker -o jsonpath='{.spec.replicas}' 2>/dev/null || echo 0)
+export BENCH_TRINO_WORKERS JOB SUITE ENGINE SF PROFILE IMAGE BENCH_STORAGE_BACKEND BENCH_POSTGRES_BACKEND
 # Trino runner always executes first: it generates/loads the data, and is the Trino result.
 # For ENGINE=spark the same tables are queried via SparkApplication (bench/k8s/spark-job.yaml.tmpl); load once with ENGINE=trino.
 envsubst < bench/k8s/job.yaml.tmpl | kubectl apply -f -

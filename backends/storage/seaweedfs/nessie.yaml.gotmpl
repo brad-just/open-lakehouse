@@ -9,7 +9,7 @@ catalog:
   storage:
     s3:
       defaultOptions:
-        endpoint: http://minio.minio.svc.cluster.local:9000
+        endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
         pathStyleAccess: true
         region: us-east-1
         accessKeySecret: {name: lakehouse-storage, awsAccessKeyId: access-key, awsSecretAccessKey: secret-key}

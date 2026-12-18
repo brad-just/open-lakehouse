@@ -15,7 +15,7 @@
 #   timeout        Helm timeout in seconds.
 repositories:
   cnpg: https://cloudnative-pg.github.io/charts
-  minio: https://charts.min.io/
+  seaweedfs: https://seaweedfs.github.io/seaweedfs/helm
   external-secrets: https://charts.external-secrets.io
   projectnessie: https://charts.projectnessie.org
   airbyte: https://airbytehq.github.io/helm-charts
@@ -34,13 +34,13 @@ components:
     enabled: true
     requires: {postgres: [in-cluster]}
     timeout: 300
-  minio:
-    repo: minio
-    chart: minio
-    version: "5.4.0"
-    namespace: minio
+  seaweedfs:
+    repo: seaweedfs
+    chart: seaweedfs
+    version: "4.58.0"
+    namespace: seaweedfs
     enabled: true
-    requires: {storage: [minio]}
+    requires: {storage: [seaweedfs]}
     needs: [platform]
     timeout: 300
   external-secrets:
@@ -65,7 +65,7 @@ components:
     version: "0.107.4"
     namespace: nessie
     enabled: true
-    needs: [platform, minio]
+    needs: [platform, seaweedfs]
     uses: [postgres, storage]
     timeout: 300
   airbyte:
@@ -74,7 +74,7 @@ components:
     version: "1.9.2"
     namespace: airbyte
     enabled: true
-    needs: [platform, minio, nessie]
+    needs: [platform, seaweedfs, nessie]
     uses: [postgres, storage]
     timeout: 600
   spark-operator:
@@ -83,7 +83,7 @@ components:
     version: "2.5.0"
     namespace: spark-operator
     enabled: true
-    needs: [nessie, minio]
+    needs: [nessie, seaweedfs]
     uses: [storage]
     timeout: 300
   trino:
@@ -92,7 +92,7 @@ components:
     version: "1.42.1"
     namespace: trino
     enabled: true
-    needs: [nessie, minio]
+    needs: [nessie, seaweedfs]
     uses: [storage]
     timeout: 300
   airflow:

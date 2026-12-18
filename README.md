@@ -1,9 +1,9 @@
 # open-lakehouse
 
 A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Nessie catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
-Run it entirely in a cluster on your laptop (MinIO + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
+Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** Derived from a working Azure deployment; the portable layers are statically validated but not yet verified end-to-end on a live cluster. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `ci` profile (SeaweedFS + CloudNativePG + Nessie + Trino + Spark operator) is verified end-to-end on a single-node kind cluster, including the smoke test and all benchmark suites on the Trino engine. Airbyte, Airflow and Superset render but have **not** been deployed; the Azure/AWS profiles and Spark-engine benchmarks are untested. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Quick start (local)
 ```bash
@@ -20,7 +20,7 @@ Small laptop? Disable heavy components in `profiles/local/profile.yaml`, e.g. `c
 
 | Profile | Storage | Postgres | Cluster |
 |---|---|---|---|
-| local / ci | MinIO | CloudNativePG | kind |
+| local / ci | SeaweedFS | CloudNativePG | kind |
 | azure | ADLS Gen2 | Flexible Server | AKS (`terraform/modules/azure`) |
 | aws | S3 | RDS | EKS (`terraform/modules/aws`) |
 

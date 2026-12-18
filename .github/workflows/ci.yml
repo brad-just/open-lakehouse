@@ -59,7 +59,7 @@ jobs:
           helm plugin install https://github.com/databus23/helm-diff
           curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v0.171.0/helmfile_0.171.0_linux_amd64.tar.gz
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
-      - run: helmfile -e ci apply --suppress-secrets
+      - run: helmfile -e ci apply --skip-diff-on-install --suppress-secrets
       - run: scripts/smoke.sh ci
       - name: Dump state on failure
         if: failure()

@@ -1,16 +1,18 @@
-{{- /* Storage contract. Static credentials exist ONLY for the in-cluster MinIO backend;
+{{- /* Storage contract. Static credentials exist ONLY for the in-cluster SeaweedFS backend;
        s3 and adls rely on workload identity (IRSA / Azure workload identity). */}}
-{{- if eq .Values.storage.backend "minio" }}
-{{- $ak := include "lakehouse.stableSecret" (dict "ns" "minio" "secret" "minio-root" "key" "rootPassword") }}
+{{- if eq .Values.storage.backend "seaweedfs" }}
+{{- $sk := include "lakehouse.stableSecret" (dict "ns" "seaweedfs" "secret" "seaweedfs-s3-config" "key" "secret-key") }}
 ---
+# Consumed by the seaweedfs chart (allInOne.s3.existingConfigSecret): identity file in key `seaweedfs_s3_config`.
 apiVersion: v1
 kind: Secret
 metadata:
-  name: minio-root
-  namespace: minio
+  name: seaweedfs-s3-config
+  namespace: seaweedfs
 stringData:
-  rootUser: lakehouse
-  rootPassword: {{ $ak | quote }}
+  secret-key: {{ $sk | quote }}
+  seaweedfs_s3_config: |
+    {"identities":[{"name":"lakehouse","credentials":[{"accessKey":"lakehouse","secretKey":{{ $sk | quote }}}],"actions":["Admin","Read","Write","List","Tagging"]}]}
 {{- range .Values.consumers }}
 {{- if .storage }}
 ---
@@ -20,10 +22,10 @@ metadata:
   name: lakehouse-storage
   namespace: {{ .namespace }}
 stringData:
-  endpoint: "http://minio.minio.svc.cluster.local:9000"
+  endpoint: "http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333"
   bucket: {{ $.Values.storage.bucket | quote }}
   access-key: lakehouse
-  secret-key: {{ $ak | quote }}
+  secret-key: {{ $sk | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

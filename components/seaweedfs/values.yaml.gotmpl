@@ -1,0 +1,17 @@
+# Chart: seaweedfs/seaweedfs — all-in-one mode (master+volume+filer+S3 in one pod). Local object storage only.
+# Credentials come from Secret seaweedfs-s3-config created by `platform`.
+allInOne:
+  enabled: true
+  data:
+    type: persistentVolumeClaim
+    size: 20Gi
+  s3:
+    enabled: true
+    enableAuth: true
+    existingConfigSecret: seaweedfs-s3-config
+    createBuckets:
+      - name: {{ dig "storage" "bucket" "lakehouse" .Values }}
+master: {enabled: false}
+volume: {enabled: false}
+filer: {enabled: false}
+s3: {enabled: false}
