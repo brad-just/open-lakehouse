@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "open-lakehouse benchmark result (schema_version 1)",
+  "type": "object",
+  "required": ["schema_version", "suite", "engine", "scale_factor", "started_at", "environment", "queries"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "suite": {"enum": ["tpch", "tpcds", "clickbench", "iceberg-write", "concurrency"]},
+    "engine": {"enum": ["trino", "spark"]},
+    "scale_factor": {"type": "number"},
+    "started_at": {"type": "string"},
+    "environment": {
+      "type": "object",
+      "required": ["profile", "storage_backend", "postgres_backend"],
+      "properties": {"profile": {"type": "string"}, "storage_backend": {"type": "string"}, "postgres_backend": {"type": "string"},
+                     "component_versions": {"type": "object"}, "workers": {"type": "integer"}}
+    },
+    "queries": {
+      "type": "array",
+      "items": {"type": "object", "required": ["id", "runs"],
+                "properties": {"id": {"type": "string"}, "runs": {"type": "array", "items": {"type": "number"}}, "error": {"type": "string"}}}
+    }
+  }
+}

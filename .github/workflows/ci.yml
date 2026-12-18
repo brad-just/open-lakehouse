@@ -1,0 +1,66 @@
+name: CI
+on:
+  pull_request:
+  push: {branches: [main]}
+permissions: {contents: read}
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pyyaml jsonschema
+      - uses: azure/setup-helm@v4
+      - name: Install helmfile + helm-diff
+        run: |
+          helm plugin install https://github.com/databus23/helm-diff
+          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v0.171.0/helmfile_0.171.0_linux_amd64.tar.gz
+          tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
+      - uses: hashicorp/setup-terraform@v3
+      - run: make validate
+      - name: Render every profile (no cluster)
+        run: |
+          for e in local ci; do helmfile -e "$e" template > /dev/null; done
+      - name: Terraform validate (modules)
+        run: |
+          for m in azure aws; do (cd terraform/modules/$m && terraform init -backend=false >/dev/null && terraform validate); done
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+
+  hadolint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with: {dockerfile: docker/spark/Dockerfile, failure-threshold: error}
+
+  e2e-kind:
+    # Brings up the `ci` profile on kind and runs the smoke test. Heavy: runs on main and when labelled `e2e`.
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    needs: [validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with: {cluster_name: lakehouse}
+      - name: Install helmfile + helm-diff
+        run: |
+          helm plugin install https://github.com/databus23/helm-diff
+          curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v0.171.0/helmfile_0.171.0_linux_amd64.tar.gz
+          tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
+      - run: helmfile -e ci apply --suppress-secrets
+      - run: scripts/smoke.sh ci
+      - name: Dump state on failure
+        if: failure()
+        run: kubectl get pods -A; kubectl get events -A --sort-by=.lastTimestamp | tail -50

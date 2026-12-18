@@ -1,0 +1,23 @@
+{{- /* Consumers' namespaces are created here (and kept on uninstall) so Secrets can be placed before the component installs. */}}
+{{- $seen := dict }}
+{{- range .Values.consumers }}
+{{- if and (ne .namespace $.Release.Namespace) (not (hasKey $seen .namespace)) }}
+{{- $_ := set $seen .namespace true }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}
+{{- end }}
+{{- if and (eq .Values.storage.backend "minio") (not (hasKey $seen "minio")) (ne .Release.Namespace "minio") }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: minio
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

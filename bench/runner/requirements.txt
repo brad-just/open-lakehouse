@@ -1,0 +1,5 @@
+trino==0.333.0
+pyiceberg[pyarrow,s3fs,adlfs]==0.9.1
+PyYAML==6.0.2
+jsonschema==4.23.0
+requests==2.32.3

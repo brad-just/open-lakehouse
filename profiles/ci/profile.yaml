@@ -1,0 +1,9 @@
+# Profile: ci — local backends, trimmed to what fits on a GitHub-hosted runner (no Airbyte/Airflow/Superset).
+storage: {backend: minio, bucket: lakehouse}
+postgres: {backend: in-cluster}
+secrets: {backend: generated}
+sizing: small
+components:
+  airbyte: {enabled: false}
+  airflow: {enabled: false}
+  superset: {enabled: false}

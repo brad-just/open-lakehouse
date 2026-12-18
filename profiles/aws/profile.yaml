@@ -1,0 +1,16 @@
+# Profile: aws — EKS + S3 + RDS PostgreSQL + Secrets Manager (IRSA).
+storage:
+  backend: s3
+  region: CHANGE_ME
+  bucket: CHANGE_ME
+postgres:
+  backend: aws-rds
+  host: CHANGE_ME
+  adminUser: CHANGE_ME
+secrets:
+  backend: aws-secrets-manager
+  region: CHANGE_ME
+identity:
+  roleArn: CHANGE_ME      # IRSA role for workloads
+sizing: medium
+components: {}

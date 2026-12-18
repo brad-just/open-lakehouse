@@ -1,0 +1,22 @@
+# Terraform
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/terraform.tfvars
+**/*.auto.tfvars
+# Secrets / local state
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Bench output (results are published to object storage, not git)
+bench/results/
+# Claude Code personal settings
+.claude/settings.local.json
+.DS_Store

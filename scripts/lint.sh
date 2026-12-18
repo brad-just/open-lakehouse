@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Static lint that works without a cluster. Skips tools that are not installed (CI installs all).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for f in scripts/*.sh bench/run.sh; do bash -n "$f"; done
+command -v shellcheck >/dev/null && shellcheck scripts/*.sh bench/run.sh || echo "lint: shellcheck not installed, skipped"
+if command -v helm >/dev/null; then
+  helm lint charts/lakehouse-core --set 'consumers[0].name=x,consumers[0].namespace=x,consumers[0].postgres=true' >/dev/null && echo "lint: helm chart ok"
+fi
+if command -v helmfile >/dev/null; then
+  for e in local azure aws; do helmfile -e "$e" lint >/dev/null && echo "lint: helmfile $e ok"; done
+else echo "lint: helmfile not installed, skipped"; fi
+if command -v terraform >/dev/null; then
+  terraform fmt -check -recursive terraform && echo "lint: terraform fmt ok"
+fi

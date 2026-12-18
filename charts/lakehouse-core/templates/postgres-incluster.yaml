@@ -1,0 +1,71 @@
+{{- if eq .Values.postgres.backend "in-cluster" }}
+{{- $host := include "lakehouse.pgHost" . }}
+{{- range .Values.consumers }}
+{{- if .postgres }}
+{{- $user := include "lakehouse.dbUser" .name }}
+{{- $db := include "lakehouse.dbName" .name }}
+{{- $pw := include "lakehouse.stableSecret" (dict "ns" .namespace "secret" (printf "%s-db" .name) "key" "password") }}
+---
+# Contract: Secret <component>-db in the component's namespace.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .name }}-db
+  namespace: {{ .namespace }}
+type: Opaque
+stringData:
+  host: {{ $host | quote }}
+  port: "5432"
+  database: {{ $db | quote }}
+  username: {{ $user | quote }}
+  password: {{ $pw | quote }}
+  jdbc-url: {{ printf "jdbc:postgresql://%s:5432/%s" $host $db | quote }}
+  uri: {{ printf "postgresql+psycopg2://%s:%s@%s:5432/%s" $user ($pw | urlquery) $host $db | quote }}
+  connection: {{ printf "postgresql+psycopg2://%s:%s@%s:5432/%s" $user ($pw | urlquery) $host $db | quote }}   # Airflow chart key (alias of uri)
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .name }}-pg-role
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    cnpg.io/reload: "true"
+type: kubernetes.io/basic-auth
+stringData:
+  username: {{ $user | quote }}
+  password: {{ $pw | quote }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  name: {{ $db }}
+  owner: {{ $user }}
+  cluster:
+    name: lakehouse-pg
+{{- end }}
+{{- end }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: lakehouse-pg
+  namespace: {{ .Release.Namespace }}
+spec:
+  instances: {{ .Values.postgres.inCluster.instances }}
+  storage:
+    size: {{ .Values.postgres.inCluster.storageSize }}
+  managed:
+    roles:
+{{- range .Values.consumers }}
+{{- if .postgres }}
+      - name: {{ include "lakehouse.dbUser" .name }}
+        ensure: present
+        login: true
+        passwordSecret:
+          name: {{ .name }}-pg-role
+{{- end }}
+{{- end }}
+{{- end }}

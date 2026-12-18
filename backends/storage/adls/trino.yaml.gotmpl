@@ -1,0 +1,12 @@
+additionalCatalogs:
+  iceberg: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://nessie.nessie.svc.cluster.local:19120/iceberg/
+    fs.native-azure.enabled=true
+    azure.auth-type=DEFAULT
+    # TODO: complete ADLS Gen2 workload-identity auth (carried over from the original Azure-only deployment)
+serviceAccount:
+  create: true
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.identity.clientId | quote }}

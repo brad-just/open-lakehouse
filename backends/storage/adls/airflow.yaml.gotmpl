@@ -1,0 +1,6 @@
+config:
+  logging:
+    remote_logging: "True"
+    remote_base_log_folder: wasb-airflow-logs
+    remote_log_conn_id: wasb_default
+# TODO: wasb needs a Blob container for logs; ADLS Gen2 accounts also expose the Blob API.

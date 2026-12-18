@@ -1,0 +1,12 @@
+# Chart: minio/minio (official). Credentials come from Secret minio-root created by `platform`.
+mode: standalone
+existingSecret: minio-root
+replicas: 1
+persistence:
+  size: 20Gi
+buckets:
+  - name: {{ .Values.storage.bucket | default "lakehouse" }}
+    policy: none
+    purge: false
+resources:
+  requests: {memory: 512Mi}

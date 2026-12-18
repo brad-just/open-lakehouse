@@ -1,0 +1,69 @@
+# open-lakehouse — Helmfile entrypoint.
+#   helmfile -e local  apply        # or: make up PROFILE=local
+#   helmfile -e azure  -l name=trino apply
+#
+# Release list is generated from components/registry.yaml. Backend-specific values
+# come from backends/<kind>/<backend>/<component>.yaml.gotmpl, so adding a backend
+# never requires editing a component.
+environments:
+  local:
+    values: [components/registry.yaml, profiles/local/profile.yaml]
+  ci:
+    values: [components/registry.yaml, profiles/ci/profile.yaml]
+  azure:
+    values: [components/registry.yaml, profiles/azure/profile.yaml]
+  aws:
+    values: [components/registry.yaml, profiles/aws/profile.yaml]
+
+missingFileHandler: Debug
+
+helmDefaults:
+  wait: true
+  atomic: true
+  cleanupOnFail: true
+  createNamespace: true
+
+repositories:
+{{- range $name, $url := .Values.repositories }}
+  - name: {{ $name }}
+    url: {{ $url }}
+{{- end }}
+
+{{- /* Pass 1: decide which components are enabled for this profile + backend selection. */}}
+{{- $on := dict }}
+{{- range $name, $c := .Values.components }}
+{{- $enabled := $c.enabled }}
+{{- if and $c.requires $c.requires.storage }}{{ if not (has $.Values.storage.backend $c.requires.storage) }}{{ $enabled = false }}{{ end }}{{ end }}
+{{- if and $c.requires $c.requires.postgres }}{{ if not (has $.Values.postgres.backend $c.requires.postgres) }}{{ $enabled = false }}{{ end }}{{ end }}
+{{- if and $c.requires $c.requires.secrets }}{{ if not (has $.Values.secrets.backend $c.requires.secrets) }}{{ $enabled = false }}{{ end }}{{ end }}
+{{- $_ := set $on $name $enabled }}
+{{- end }}
+
+releases:
+{{- range $name, $c := .Values.components }}
+{{- if get $on $name }}
+  - name: {{ $name }}
+    namespace: {{ $c.namespace }}
+    chart: {{ if eq $c.repo "local" }}{{ $c.chart }}{{ else }}{{ $c.repo }}/{{ $c.chart }}{{ end }}
+    version: {{ $c.version | quote }}
+    timeout: {{ $c.timeout | default 300 }}
+    labels:
+      component: {{ $name }}
+{{- $needs := list }}
+{{- range $dep := ($c.needs | default list) }}
+{{- if get $on $dep }}{{ $needs = append $needs (printf "%s/%s" (index $.Values.components $dep).namespace $dep) }}{{ end }}
+{{- end }}
+{{- if $needs }}
+    needs:
+{{- range $needs }}
+      - {{ . }}
+{{- end }}
+{{- end }}
+    values:
+      - components/{{ $name }}/values.yaml.gotmpl
+{{- range $kind := ($c.uses | default list) }}
+      - backends/{{ $kind }}/{{ index $.Values $kind "backend" }}/{{ $name }}.yaml.gotmpl
+{{- end }}
+      - profiles/{{ $.Environment.Name }}/values/{{ $name }}.yaml.gotmpl
+{{- end }}
+{{- end }}

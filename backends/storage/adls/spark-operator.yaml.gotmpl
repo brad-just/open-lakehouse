@@ -1,0 +1,4 @@
+spark:
+  serviceAccount:
+    annotations:
+      azure.workload.identity/client-id: {{ .Values.identity.clientId | quote }}

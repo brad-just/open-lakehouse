@@ -1,0 +1,15 @@
+# Chart: projectnessie/nessie. Backend-neutral; storage/warehouse in backends/storage/*/nessie.yaml.gotmpl.
+# TODO: values carried over from the original Azure-only deployment (versionStoreConfig) — verify key names against chart 0.107.x.
+service:
+  type: ClusterIP
+  port: 19120
+versionStoreConfig:
+  storageType: JDBC
+extraEnv:
+  - name: QUARKUS_DATASOURCE_JDBC_URL
+    valueFrom: {secretKeyRef: {name: nessie-db, key: jdbc-url}}
+  - name: QUARKUS_DATASOURCE_USERNAME
+    valueFrom: {secretKeyRef: {name: nessie-db, key: username}}
+  - name: QUARKUS_DATASOURCE_PASSWORD
+    valueFrom: {secretKeyRef: {name: nessie-db, key: password}}
+terminationGracePeriodSeconds: 15

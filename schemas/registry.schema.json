@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["repositories", "components"],
+  "properties": {
+    "repositories": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^https://"}},
+    "components": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["repo", "chart", "version", "namespace", "enabled"],
+        "additionalProperties": false,
+        "properties": {
+          "repo": {"type": "string"},
+          "chart": {"type": "string"},
+          "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"},
+          "namespace": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+          "enabled": {"type": "boolean"},
+          "needs": {"type": "array", "items": {"type": "string"}},
+          "uses": {"type": "array", "items": {"enum": ["storage", "postgres"]}},
+          "requires": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "storage": {"type": "array", "items": {"type": "string"}},
+              "postgres": {"type": "array", "items": {"type": "string"}},
+              "secrets": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "timeout": {"type": "integer", "minimum": 60}
+        }
+      }
+    }
+  }
+}

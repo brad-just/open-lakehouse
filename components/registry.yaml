@@ -1,0 +1,122 @@
+# Component registry — the single source of truth for what the platform can deploy.
+# Validated by schemas/registry.schema.json (run `make validate`).
+#
+# To add a component, use the `add-component` skill or `make new-component NAME=foo`.
+#
+# Fields
+#   chart/version  Helm chart reference and an EXACT pinned version (Renovate bumps these).
+#   repo           Key into `repositories` below ("local" = ./charts/<name>).
+#   namespace      Target namespace.
+#   enabled        Default on/off. Profiles override via profiles/<env>/profile.yaml.
+#   needs          Other components that must be ready first (drives deploy order).
+#   requires       Only deploy when the selected backend is in the list, e.g. cnpg only for in-cluster postgres.
+#                  Keys: storage | postgres | secrets (matching profile.yaml). Multiple keys are ANDed.
+#   uses           Backend contracts this component consumes: [storage, postgres]. Selects backends/<kind>/<backend>/<name>.yaml.gotmpl.
+#   timeout        Helm timeout in seconds.
+repositories:
+  cnpg: https://cloudnative-pg.github.io/charts
+  minio: https://charts.min.io/
+  external-secrets: https://charts.external-secrets.io
+  projectnessie: https://charts.projectnessie.org
+  airbyte: https://airbytehq.github.io/helm-charts
+  spark-operator: https://kubeflow.github.io/spark-operator
+  trino: https://trinodb.github.io/charts
+  apache-airflow: https://airflow.apache.org
+  superset: https://apache.github.io/superset
+  prometheus-community: https://prometheus-community.github.io/helm-charts
+
+components:
+  cnpg:
+    repo: cnpg
+    chart: cloudnative-pg
+    version: "0.23.0"
+    namespace: cnpg-system
+    enabled: true
+    requires: {postgres: [in-cluster]}
+    timeout: 300
+  minio:
+    repo: minio
+    chart: minio
+    version: "5.4.0"
+    namespace: minio
+    enabled: true
+    requires: {storage: [minio]}
+    needs: [platform]
+    timeout: 300
+  external-secrets:
+    repo: external-secrets
+    chart: external-secrets
+    version: "0.14.4"
+    namespace: external-secrets
+    enabled: true
+    requires: {secrets: [aws-secrets-manager, azure-key-vault]}
+    timeout: 300
+  platform:
+    repo: local
+    chart: ./charts/lakehouse-core
+    version: "0.1.0"
+    namespace: lakehouse-system
+    enabled: true
+    needs: [cnpg, external-secrets]
+    timeout: 300
+  nessie:
+    repo: projectnessie
+    chart: nessie
+    version: "0.107.4"
+    namespace: nessie
+    enabled: true
+    needs: [platform, minio]
+    uses: [postgres, storage]
+    timeout: 300
+  airbyte:
+    repo: airbyte
+    chart: airbyte
+    version: "1.9.2"
+    namespace: airbyte
+    enabled: true
+    needs: [platform, minio, nessie]
+    uses: [postgres, storage]
+    timeout: 600
+  spark-operator:
+    repo: spark-operator
+    chart: spark-operator
+    version: "2.5.0"
+    namespace: spark-operator
+    enabled: true
+    needs: [nessie, minio]
+    uses: [storage]
+    timeout: 300
+  trino:
+    repo: trino
+    chart: trino
+    version: "1.42.1"
+    namespace: trino
+    enabled: true
+    needs: [nessie, minio]
+    uses: [storage]
+    timeout: 300
+  airflow:
+    repo: apache-airflow
+    chart: airflow
+    version: "1.21.0"
+    namespace: airflow
+    enabled: true
+    needs: [platform, spark-operator, trino]
+    uses: [postgres, storage]
+    timeout: 600
+  superset:
+    repo: superset
+    chart: superset
+    version: "0.15.2"
+    namespace: superset
+    enabled: true
+    needs: [platform, trino]
+    uses: [postgres]
+    timeout: 600
+  observability:
+    repo: prometheus-community
+    chart: kube-prometheus-stack
+    version: "70.4.2"
+    namespace: observability
+    enabled: false   # optional; enable in a profile. Recommended for benchmarks.
+    timeout: 600

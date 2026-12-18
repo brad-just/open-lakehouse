@@ -1,0 +1,39 @@
+{{- if ne .Values.postgres.backend "in-cluster" }}
+{{- $host := include "lakehouse.pgHost" . }}
+{{- range .Values.consumers }}
+{{- if .postgres }}
+{{- $db := include "lakehouse.dbName" .name }}
+{{- $user := required "postgres.adminUser is required" $.Values.postgres.adminUser }}
+---
+# Same contract as the in-cluster backend, sourced from the cloud secret store via ESO.
+# NOTE: all components share the server admin credential (as in the original Azure repo).
+# TODO: per-component least-privilege roles (create via Terraform, one secret-store key each).
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: {{ .name }}-db
+  namespace: {{ .namespace }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: lakehouse
+  target:
+    name: {{ .name }}-db
+    template:
+      data:
+        host: {{ $host | quote }}
+        port: "5432"
+        database: {{ $db | quote }}
+        username: {{ $user | quote }}
+        password: {{ `"{{ .password }}"` }}
+        jdbc-url: {{ printf "jdbc:postgresql://%s:5432/%s?sslmode=%s" $host $db $.Values.postgres.sslmode | quote }}
+        uri: {{ printf "postgresql+psycopg2://%s:" $user }}{{ `{{ .password | urlquery }}` }}{{ printf "@%s:5432/%s?sslmode=%s" $host $db $.Values.postgres.sslmode }}
+        connection: {{ printf "postgresql+psycopg2://%s:" $user }}{{ `{{ .password | urlquery }}` }}{{ printf "@%s:5432/%s?sslmode=%s" $host $db $.Values.postgres.sslmode }}   # Airflow chart key (alias of uri)
+  data:
+    - secretKey: password
+      remoteRef:
+        key: {{ $.Values.postgres.remoteKey }}
+{{- end }}
+{{- end }}
+{{- end }}

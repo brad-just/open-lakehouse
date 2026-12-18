@@ -1,0 +1,18 @@
+# Profile: azure — AKS + ADLS Gen2 + PostgreSQL Flexible Server + Key Vault.
+# Fill values from `terraform output` (see docs/backends.md); never commit real values.
+storage:
+  backend: adls
+  account: CHANGE_ME      # ADLS Gen2 storage account name
+  bucket: iceberg         # ADLS filesystem (container) name
+postgres:
+  backend: azure-flexible
+  host: CHANGE_ME         # Flexible Server FQDN
+  adminUser: CHANGE_ME
+secrets:
+  backend: azure-key-vault
+  keyVaultUrl: CHANGE_ME
+  tenantId: CHANGE_ME
+identity:
+  clientId: CHANGE_ME     # workload identity client id
+sizing: medium
+components: {}

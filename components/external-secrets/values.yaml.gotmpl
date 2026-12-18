@@ -1,0 +1,12 @@
+installCRDs: true
+{{- if eq .Values.secrets.backend "azure-key-vault" }}
+serviceAccount:
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.identity.clientId | quote }}
+podLabels:
+  azure.workload.identity/use: "true"
+{{- else if eq .Values.secrets.backend "aws-secrets-manager" }}
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: {{ .Values.identity.roleArn | quote }}
+{{- end }}

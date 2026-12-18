@@ -1,0 +1,12 @@
+additionalCatalogs:
+  iceberg: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://nessie.nessie.svc.cluster.local:19120/iceberg/
+    fs.native-s3.enabled=true
+    s3.region={{ .Values.storage.region }}
+    # Credentials: IRSA via the pod service account (no static keys).
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: {{ .Values.identity.roleArn | quote }}

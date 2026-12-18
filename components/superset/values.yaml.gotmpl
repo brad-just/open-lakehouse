@@ -1,0 +1,15 @@
+# Chart: superset/superset. Image built from docker/superset (adds psycopg2).
+postgresql: {enabled: false}
+redis: {enabled: true}     # chart-bundled Redis (no external cache needed)
+extraEnvRaw:
+  - name: DB_HOST
+    valueFrom: {secretKeyRef: {name: superset-db, key: host}}
+  - name: DB_PORT
+    valueFrom: {secretKeyRef: {name: superset-db, key: port}}
+  - name: DB_NAME
+    valueFrom: {secretKeyRef: {name: superset-db, key: database}}
+  - name: DB_USER
+    valueFrom: {secretKeyRef: {name: superset-db, key: username}}
+  - name: DB_PASS
+    valueFrom: {secretKeyRef: {name: superset-db, key: password}}
+# TODO: SECRET_KEY secret (generate in platform chart) — see docs/contracts.md

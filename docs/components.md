@@ -1,0 +1,17 @@
+# Components
+
+| Component | Chart (pinned in registry) | Uses | Notes |
+|---|---|---|---|
+| cnpg | cloudnative-pg | — | In-cluster Postgres operator |
+| minio | minio/minio | — | Local object storage |
+| external-secrets | external-secrets | — | Cloud profiles only |
+| platform | `charts/lakehouse-core` | — | Fulfils DB/storage contracts |
+| nessie | projectnessie/nessie | postgres, storage | Iceberg catalog (REST). Swappable: add another catalog component and repoint engines |
+| spark-operator | kubeflow spark-operator | storage | Jobs as SparkApplication CRDs; custom image in `docker/spark` |
+| trino | trinodb/trino | storage | Query engine; also hosts tpch/tpcds generator catalogs |
+| airbyte | airbyte/airbyte | postgres, storage | Ingestion |
+| airflow | apache-airflow | postgres, storage | KubernetesExecutor; remote logs to object storage |
+| superset | apache/superset | postgres | Bundled Redis |
+| observability | kube-prometheus-stack | — | Optional, off by default |
+
+Version coupling to watch: Iceberg runtime (Spark image) ↔ Nessie server ↔ Trino's Iceberg connector.

@@ -1,0 +1,24 @@
+# Rendered by bench/run.sh with envsubst (JOB SUITE ENGINE SF PROFILE IMAGE).
+apiVersion: v1
+kind: Namespace
+metadata: {name: lakehouse-bench}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: ${JOB}, namespace: lakehouse-bench}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: bench
+          image: ${IMAGE}
+          args: ["--suite", "${SUITE}", "--engine", "${ENGINE}", "--sf", "${SF}", "--profile", "${PROFILE}"]
+          env:
+            - {name: TRINO_HOST, value: trino.trino.svc.cluster.local}
+            - {name: BENCH_PROFILE, value: "${PROFILE}"}
+            - {name: BENCH_STORAGE_BACKEND, value: "${BENCH_STORAGE_BACKEND}"}
+            - {name: BENCH_POSTGRES_BACKEND, value: "${BENCH_POSTGRES_BACKEND}"}
+          resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 2Gi}}

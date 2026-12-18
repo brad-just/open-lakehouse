@@ -1,0 +1,6 @@
+name: clickbench
+description: ClickBench (43 queries over one wide `hits` table). Data loaded from the public parquet file(s) via pyiceberg.
+loader: clickbench
+queries: {file: clickbench/queries.sql}
+runs: 3
+# scale_factor semantics: number of hits_N.parquet partitions to load (1 ~= 100M rows/100 partitions total; 1 is a quick run).

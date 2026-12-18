@@ -1,0 +1,9 @@
+# Chart: apache-airflow/airflow. KubernetesExecutor; DB from Secret airflow-db (key: uri).
+executor: KubernetesExecutor
+postgresql: {enabled: false}
+data:
+  metadataSecretName: airflow-db   # platform chart emits key `connection` (alias of `uri`)
+dags:
+  persistence: {enabled: false}
+  gitSync:
+    enabled: false   # TODO: configure git-sync for DAG delivery

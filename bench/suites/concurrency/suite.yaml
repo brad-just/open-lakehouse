@@ -1,0 +1,8 @@
+name: concurrency
+description: Query throughput/latency under N concurrent clients, reusing the TPC-H query set. Scale the Trino worker count between runs to get a scale-out curve.
+loader: trino-connector
+connector_catalog: tpch
+tables: [customer, lineitem, nation, orders, part, partsupp, region, supplier]
+queries: {dir: tpch, pattern: "q*.sql"}
+concurrency_levels: [1, 4, 16]
+runs: 1

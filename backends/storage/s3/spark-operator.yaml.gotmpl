@@ -1,0 +1,4 @@
+spark:
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: {{ .Values.identity.roleArn | quote }}

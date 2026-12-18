@@ -1,0 +1,25 @@
+# Generated from the registry + selected profile. Do not hardcode consumers here.
+storage:
+  backend: {{ .Values.storage.backend }}
+  bucket: {{ .Values.storage.bucket | default "lakehouse" | quote }}
+  region: {{ .Values.storage.region | default "us-east-1" | quote }}
+  account: {{ .Values.storage.account | default "" | quote }}
+postgres:
+  backend: {{ .Values.postgres.backend }}
+  host: {{ .Values.postgres.host | default "" | quote }}
+  adminUser: {{ .Values.postgres.adminUser | default "" | quote }}
+secrets:
+  backend: {{ .Values.secrets.backend }}
+  keyVaultUrl: {{ .Values.secrets.keyVaultUrl | default "" | quote }}
+  tenantId: {{ .Values.secrets.tenantId | default "" | quote }}
+  region: {{ .Values.secrets.region | default "" | quote }}
+consumers:
+{{- range $name, $c := .Values.components }}
+{{- $uses := $c.uses | default list }}
+{{- if $uses }}
+  - name: {{ $name }}
+    namespace: {{ $c.namespace }}
+    postgres: {{ has "postgres" $uses }}
+    storage: {{ has "storage" $uses }}
+{{- end }}
+{{- end }}

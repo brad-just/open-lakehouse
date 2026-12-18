@@ -1,0 +1,29 @@
+{{- /* Storage contract. Static credentials exist ONLY for the in-cluster MinIO backend;
+       s3 and adls rely on workload identity (IRSA / Azure workload identity). */}}
+{{- if eq .Values.storage.backend "minio" }}
+{{- $ak := include "lakehouse.stableSecret" (dict "ns" "minio" "secret" "minio-root" "key" "rootPassword") }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: minio-root
+  namespace: minio
+stringData:
+  rootUser: lakehouse
+  rootPassword: {{ $ak | quote }}
+{{- range .Values.consumers }}
+{{- if .storage }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lakehouse-storage
+  namespace: {{ .namespace }}
+stringData:
+  endpoint: "http://minio.minio.svc.cluster.local:9000"
+  bucket: {{ $.Values.storage.bucket | quote }}
+  access-key: lakehouse
+  secret-key: {{ $ak | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

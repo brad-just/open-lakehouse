@@ -1,0 +1,15 @@
+catalog:
+  enabled: true
+  iceberg:
+    defaultWarehouse: warehouse
+    warehouses:
+      - name: warehouse
+        location: s3://{{ .Values.storage.bucket }}/warehouse/
+  storage:
+    s3:
+      defaultOptions:
+        region: {{ .Values.storage.region }}
+        authType: APPLICATION_GLOBAL
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: {{ .Values.identity.roleArn | quote }}

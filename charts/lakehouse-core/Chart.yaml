@@ -1,0 +1,6 @@
+apiVersion: v2
+name: lakehouse-core
+description: Backend contract layer for open-lakehouse. Produces the per-component database Secrets and storage Secrets that every component consumes, from in-cluster services or cloud secret stores.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

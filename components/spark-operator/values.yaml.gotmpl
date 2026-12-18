@@ -1,0 +1,9 @@
+# Chart: spark-operator/spark-operator (kubeflow). No persistent cluster — jobs are SparkApplication CRDs.
+controller:
+  workers: 2   # TODO: tune
+webhook:
+  enable: true
+spark:
+  serviceAccount:
+    create: true
+    name: spark

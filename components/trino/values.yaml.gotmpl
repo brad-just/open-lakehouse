@@ -1,0 +1,18 @@
+# Chart: trinodb/trino. Iceberg file-system settings come from backends/storage/*/trino.yaml.gotmpl.
+service:
+  type: ClusterIP
+  port: 8080
+server:
+  workers: 1
+# TODO: add ingress with TLS (see docs/extending.md "Ingress")
+additionalCatalogs:
+  iceberg: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://nessie.nessie.svc.cluster.local:19120/iceberg/
+    # TODO: verify REST path/prefix for the pinned Nessie version
+  # Benchmark data generators (used by bench/): built into Trino, no external data needed.
+  tpch: |
+    connector.name=tpch
+  tpcds: |
+    connector.name=tpcds

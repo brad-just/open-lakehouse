@@ -1,0 +1,10 @@
+# Profile: local — everything in-cluster, runs on kind/k3d on a laptop.
+storage:
+  backend: minio          # minio | s3 | adls
+  bucket: lakehouse
+postgres:
+  backend: in-cluster     # in-cluster | aws-rds | azure-flexible
+secrets:
+  backend: generated      # generated (chart-created K8s Secrets) | aws-secrets-manager | azure-key-vault
+sizing: small
+components: {}            # per-component overrides, e.g. {observability: {enabled: true}}

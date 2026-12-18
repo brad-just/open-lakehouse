@@ -1,0 +1,6 @@
+global:
+  storage:
+    type: minio
+    storageSecretName: lakehouse-storage
+    bucket: {log: {{ .Values.storage.bucket }}, state: {{ .Values.storage.bucket }}, workloadOutput: {{ .Values.storage.bucket }}}
+# TODO: map endpoint/access-key keys for chart 1.9.x s3-compatible storage.

@@ -1,0 +1,5 @@
+global:
+  storage:
+    type: s3
+    bucket: {log: {{ .Values.storage.bucket }}, state: {{ .Values.storage.bucket }}, workloadOutput: {{ .Values.storage.bucket }}}
+    s3: {region: {{ .Values.storage.region }}, authenticationType: instanceProfile}
