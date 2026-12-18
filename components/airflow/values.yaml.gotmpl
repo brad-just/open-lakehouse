@@ -1,9 +1,14 @@
-# Chart: apache-airflow/airflow. KubernetesExecutor; DB from Secret airflow-db (key: uri).
+# Chart: apache-airflow/airflow. KubernetesExecutor; DB from Secret airflow-db (key: connection).
 executor: KubernetesExecutor
 postgresql: {enabled: false}
 data:
   metadataSecretName: airflow-db   # platform chart emits key `connection` (alias of `uri`)
+fernetKeySecretName: airflow-app
+webserverSecretKeySecretName: airflow-app
 dags:
   persistence: {enabled: false}
   gitSync:
     enabled: false   # TODO: configure git-sync for DAG delivery
+# Helm hooks + `helm --wait` deadlock (pods wait for the migration Job, which only starts after the wait): run the jobs as plain resources.
+migrateDatabaseJob: {useHelmHooks: false}
+createUserJob: {useHelmHooks: false}

@@ -64,6 +64,7 @@ spec:
       - name: {{ include "lakehouse.dbUser" .name }}
         ensure: present
         login: true
+        createdb: {{ default false .createdb }}
         passwordSecret:
           name: {{ .name }}-pg-role
 {{- end }}

@@ -4,6 +4,7 @@ controller:
 webhook:
   enable: true
 spark:
+  jobNamespaces: [default, lakehouse-bench]   # namespaces where SparkApplications may run (SA + RBAC created in each)
   serviceAccount:
     create: true
     name: spark

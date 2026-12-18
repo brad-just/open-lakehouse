@@ -1,5 +1,5 @@
-# SparkApplication for ENGINE=spark. Render with envsubst (JOB SUITE SF PROFILE SPARK_IMAGE). Requires the spark-operator component.
-# The spark image must include bench/runner/spark_runner.py and queries (docker/spark Dockerfile target `bench`).
+# SparkApplication for ENGINE=spark; rendered by bench/run.sh with envsubst
+# (JOB SUITE SF PROFILE SPARK_IMAGE SPARK_STORAGE_CONF SPARK_ENV_SECRETS BENCH_*). Requires the spark-operator component.
 apiVersion: sparkoperator.k8s.io/v1beta2
 kind: SparkApplication
 metadata: {name: ${JOB}, namespace: lakehouse-bench}
@@ -7,14 +7,30 @@ spec:
   type: Python
   mode: cluster
   image: ${SPARK_IMAGE}
+  imagePullPolicy: IfNotPresent
   mainApplicationFile: local:///opt/bench/spark_runner.py
   arguments: ["${SUITE}", "${SF}", "${PROFILE}"]
   sparkVersion: "3.5.3"
+  restartPolicy: {type: Never}
   sparkConf:
     spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
     spark.sql.catalog.lakehouse: org.apache.iceberg.spark.SparkCatalog
     spark.sql.catalog.lakehouse.type: rest
     spark.sql.catalog.lakehouse.uri: http://nessie.nessie.svc.cluster.local:19120/iceberg/
-    # + storage conf: append backends/storage/<backend>/spark-conf.properties (bench/run.sh does this)
-  driver: {cores: 1, memory: 2g, serviceAccount: spark}
-  executor: {instances: 2, cores: 2, memory: 4g}   # TODO: tune per scale factor
+${SPARK_STORAGE_CONF}
+  driver:
+    cores: 1
+    memory: 1g      # TODO: tune per scale factor
+    serviceAccount: spark
+    ${SPARK_ENV_SECRETS}
+    env:
+      - {name: AWS_REGION, value: us-east-1}
+      - {name: BENCH_STORAGE_BACKEND, value: "${BENCH_STORAGE_BACKEND}"}
+      - {name: BENCH_POSTGRES_BACKEND, value: "${BENCH_POSTGRES_BACKEND}"}
+  executor:
+    instances: 1
+    cores: 1
+    memory: 1g      # TODO: tune per scale factor
+    ${SPARK_ENV_SECRETS}
+    env:
+      - {name: AWS_REGION, value: us-east-1}

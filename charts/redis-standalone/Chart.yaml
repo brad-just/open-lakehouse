@@ -1,0 +1,5 @@
+apiVersion: v2
+name: redis-standalone
+description: Minimal single-node Redis using the official image (the Bitnami redis subchart images are no longer freely available). Used by Superset.
+version: 0.1.0
+appVersion: "7.4"

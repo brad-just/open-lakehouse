@@ -27,6 +27,7 @@
               "secrets": {"type": "array", "items": {"type": "string"}}
             }
           },
+          "postgresCreateDb": {"type": "boolean"},
           "timeout": {"type": "integer", "minimum": 60}
         }
       }

@@ -1,0 +1,5 @@
+image: redis:7.4-alpine   # TODO: pin by digest
+serviceName: superset-redis-headless
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 256Mi}

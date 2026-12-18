@@ -1,20 +1,53 @@
 #!/usr/bin/env bash
-# Launch a benchmark as a Kubernetes Job (image: open-lakehouse/bench). Results -> object storage + bench/results/.
+# Run a benchmark on the cluster and save the schema-validated result to bench/results/.
+#   ENGINE=trino : Kubernetes Job (image open-lakehouse/bench) — generates/loads data, then runs the queries.
+#   ENGINE=spark : SparkApplication (image open-lakehouse/spark-bench) — queries tables an earlier trino run loaded
+#                  (run the same suite+scale with ENGINE=trino first). Requires the spark-operator component.
 set -euo pipefail
 SUITE=${1:?suite}; ENGINE=${2:?engine}; SF=${3:?scale factor}; PROFILE=${4:-local}
 cd "$(dirname "$0")/.."
 [ -f "bench/suites/$SUITE/suite.yaml" ] || { echo "unknown suite: $SUITE (see bench/suites/)"; exit 1; }
-IMAGE=${BENCH_IMAGE:-open-lakehouse/bench:dev}
 JOB="bench-$SUITE-$ENGINE-$(date +%s)"
 BENCH_STORAGE_BACKEND=$(scripts/profile-get.py "$PROFILE" storage.backend)
 BENCH_POSTGRES_BACKEND=$(scripts/profile-get.py "$PROFILE" postgres.backend)
 BENCH_TRINO_WORKERS=$(kubectl -n trino get deploy trino-worker -o jsonpath='{.spec.replicas}' 2>/dev/null || echo 0)
-export BENCH_TRINO_WORKERS JOB SUITE ENGINE SF PROFILE IMAGE BENCH_STORAGE_BACKEND BENCH_POSTGRES_BACKEND
-# Trino runner always executes first: it generates/loads the data, and is the Trino result.
-# For ENGINE=spark the same tables are queried via SparkApplication (bench/k8s/spark-job.yaml.tmpl); load once with ENGINE=trino.
-envsubst < bench/k8s/job.yaml.tmpl | kubectl apply -f -
-kubectl -n lakehouse-bench wait --for=condition=complete "job/$JOB" --timeout="${BENCH_TIMEOUT:-3600s}"
+export JOB SUITE ENGINE SF PROFILE BENCH_STORAGE_BACKEND BENCH_POSTGRES_BACKEND BENCH_TRINO_WORKERS
 mkdir -p bench/results
-kubectl -n lakehouse-bench logs "job/$JOB" | sed -n '/^RESULT_JSON_BEGIN$/,/^RESULT_JSON_END$/p' | sed '1d;$d' > "bench/results/$JOB.json"
-python3 bench/runner/report.py bench/results --validate "bench/results/$JOB.json"
-echo "result: bench/results/$JOB.json"
+OUT="bench/results/$JOB.json"
+TIMEOUT=${BENCH_TIMEOUT:-3600}   # seconds
+
+extract() { sed -n '/^RESULT_JSON_BEGIN$/,/^RESULT_JSON_END$/p' | sed '1d;$d'; }
+
+if [ "$ENGINE" = trino ]; then
+  export IMAGE=${BENCH_IMAGE:-open-lakehouse/bench:dev}
+  envsubst < bench/k8s/job.yaml.tmpl | kubectl apply -f -
+  kubectl -n lakehouse-bench wait --for=condition=complete "job/$JOB" --timeout="${TIMEOUT}s"
+  kubectl -n lakehouse-bench logs "job/$JOB" | extract > "$OUT"
+elif [ "$ENGINE" = spark ]; then
+  export SPARK_IMAGE=${SPARK_IMAGE:-open-lakehouse/spark-bench:dev}
+  # Storage-specific Spark/Iceberg settings come from the profile's storage backend.
+  conf="backends/storage/$BENCH_STORAGE_BACKEND/spark-conf.properties"
+  SPARK_STORAGE_CONF=$(grep -vE '^\s*(#|$)' "$conf" | sed -E 's/^([^=]+)=(.*)$/    \1: "\2"/')
+  # Static credentials exist only for the in-cluster store; cloud backends use workload identity.
+  if [ "$BENCH_STORAGE_BACKEND" = seaweedfs ]; then
+    SPARK_ENV_SECRETS='envSecretKeyRefs: {AWS_ACCESS_KEY_ID: {name: lakehouse-storage, key: access-key}, AWS_SECRET_ACCESS_KEY: {name: lakehouse-storage, key: secret-key}}'
+  else SPARK_ENV_SECRETS='envSecretKeyRefs: {}'; fi
+  export SPARK_STORAGE_CONF SPARK_ENV_SECRETS
+  envsubst < bench/k8s/spark-job.yaml.tmpl | kubectl apply -f -
+  deadline=$(( $(date +%s) + TIMEOUT ))
+  while :; do
+    state=$(kubectl -n lakehouse-bench get sparkapplication "$JOB" -o jsonpath='{.status.applicationState.state}' 2>/dev/null || true)
+    case "$state" in
+      COMPLETED) break ;;
+      FAILED|SUBMISSION_FAILED) echo "SparkApplication $state"; kubectl -n lakehouse-bench logs "${JOB}-driver" --tail=40 || true; exit 1 ;;
+    esac
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out (state=${state:-none})"; exit 1; }
+    sleep 10
+  done
+  kubectl -n lakehouse-bench logs "${JOB}-driver" | extract > "$OUT"
+else
+  echo "unknown engine: $ENGINE (trino|spark)"; exit 1
+fi
+
+python3 bench/runner/report.py bench/results --validate "$OUT"
+echo "result: $OUT"

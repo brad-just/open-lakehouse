@@ -1,15 +1,37 @@
-# Chart: superset/superset. Image built from docker/superset (adds psycopg2).
+# Chart: superset/superset. Image built from docker/superset (adds psycopg2) — set images.superset in the profile
+# (defaults to the locally built open-lakehouse/superset:dev; `make images` + `kind load docker-image`).
+{{- $img := dig "images" "superset" "open-lakehouse/superset:dev" .Values }}
+image:
+  repository: {{ regexReplaceAll ":[^:/]+$" $img "" }}
+  tag: {{ regexReplaceAll "^.*:" $img "" | quote }}
+  pullPolicy: IfNotPresent
 postgresql: {enabled: false}
-redis: {enabled: true}     # chart-bundled Redis (no external cache needed)
+redis: {enabled: false}      # standalone Redis comes from the superset-redis component
+supersetNode:
+  connections:
+    db_host: {{ if eq .Values.postgres.backend "in-cluster" }}lakehouse-pg-rw.lakehouse-system.svc.cluster.local{{ else }}{{ .Values.postgres.host | quote }}{{ end }}
+    db_port: "5432"
+    db_user: {{ if eq .Values.postgres.backend "in-cluster" }}superset{{ else }}{{ .Values.postgres.adminUser | quote }}{{ end }}
+    db_name: superset_db
+    db_pass: ""              # real password injected via extraEnvRaw below
+    redis_host: superset-redis-headless
+    redis_port: "6379"
+# Percent-encode the password (chart's default interpolation breaks on special characters).
+configOverrides:
+  db_uri: |
+    from urllib.parse import quote
+    import os
+    SQLALCHEMY_DATABASE_URI = (
+        f"postgresql+psycopg2://{os.environ['DB_USER']}:"
+        f"{quote(os.environ['DB_PASS'], safe='')}@"
+        f"{os.environ['DB_HOST']}:{os.environ['DB_PORT']}/{os.environ['DB_NAME']}"
+    )
+  secret: |
+    import os
+    SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
 extraEnvRaw:
-  - name: DB_HOST
-    valueFrom: {secretKeyRef: {name: superset-db, key: host}}
-  - name: DB_PORT
-    valueFrom: {secretKeyRef: {name: superset-db, key: port}}
-  - name: DB_NAME
-    valueFrom: {secretKeyRef: {name: superset-db, key: database}}
-  - name: DB_USER
-    valueFrom: {secretKeyRef: {name: superset-db, key: username}}
   - name: DB_PASS
     valueFrom: {secretKeyRef: {name: superset-db, key: password}}
-# TODO: SECRET_KEY secret (generate in platform chart) — see docs/contracts.md
+  - name: SUPERSET_SECRET_KEY
+    valueFrom: {secretKeyRef: {name: superset-app, key: secret-key}}
+# TODO: change the default admin credentials (init.adminUser) before exposing Superset.

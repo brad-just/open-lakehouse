@@ -1,6 +1,15 @@
+# Airbyte's `minio` storage type deploys its own MinIO StatefulSet (image no longer pullable), so use the `s3` type and
+# point the AWS SDK at SeaweedFS via AWS_ENDPOINT_URL. Credentials come from Secret lakehouse-storage.
+# TODO: unverified that Airbyte honours AWS_ENDPOINT_URL / path-style addressing for log+state writes (see docs).
 global:
+  env_vars:
+    AWS_ENDPOINT_URL: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
   storage:
-    type: seaweedfs
+    type: s3
     storageSecretName: lakehouse-storage
     bucket: {log: {{ .Values.storage.bucket }}, state: {{ .Values.storage.bucket }}, workloadOutput: {{ .Values.storage.bucket }}}
-# TODO: map endpoint/access-key keys for chart 1.9.x s3-compatible storage.
+    s3:
+      region: us-east-1
+      authenticationType: credentials
+      accessKeyIdSecretKey: access-key
+      secretAccessKeySecretKey: secret-key

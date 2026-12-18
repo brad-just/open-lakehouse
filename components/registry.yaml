@@ -12,6 +12,7 @@
 #   requires       Only deploy when the selected backend is in the list, e.g. cnpg only for in-cluster postgres.
 #                  Keys: storage | postgres | secrets (matching profile.yaml). Multiple keys are ANDed.
 #   uses           Backend contracts this component consumes: [storage, postgres]. Selects backends/<kind>/<backend>/<name>.yaml.gotmpl.
+#   postgresCreateDb  Grant the in-cluster DB role CREATEDB (Temporal in Airbyte needs it).
 #   timeout        Helm timeout in seconds.
 repositories:
   cnpg: https://cloudnative-pg.github.io/charts
@@ -76,6 +77,7 @@ components:
     enabled: true
     needs: [platform, seaweedfs, nessie]
     uses: [postgres, storage]
+    postgresCreateDb: true   # Airbyte's bundled Temporal creates its own databases
     timeout: 600
   spark-operator:
     repo: spark-operator
@@ -104,13 +106,21 @@ components:
     needs: [platform, spark-operator, trino]
     uses: [postgres, storage]
     timeout: 600
+  superset-redis:
+    repo: local
+    chart: ./charts/redis-standalone
+    version: "0.1.0"
+    namespace: superset
+    enabled: true
+    needs: [platform]
+    timeout: 120
   superset:
     repo: superset
     chart: superset
     version: "0.15.2"
     namespace: superset
     enabled: true
-    needs: [platform, trino]
+    needs: [platform, trino, superset-redis]
     uses: [postgres]
     timeout: 600
   observability:

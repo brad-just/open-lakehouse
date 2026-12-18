@@ -3,7 +3,7 @@
 A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Nessie catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `ci` profile (SeaweedFS + CloudNativePG + Nessie + Trino + Spark operator) is verified end-to-end on a single-node kind cluster, including the smoke test and all benchmark suites on the Trino engine. Airbyte, Airflow and Superset render but have **not** been deployed; the Azure/AWS profiles and Spark-engine benchmarks are untested. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Nessie, Trino, Spark operator, Superset, Airflow, Airbyte) deploys and passes the smoke test on kind, and all benchmark suites run (Trino engine; Spark engine for TPC-H). Airbyte syncs, Airflow DAG runs and Superset-to-Trino queries are **not** exercised, and the Azure/AWS profiles are untested. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Quick start (local)
 ```bash

@@ -13,3 +13,7 @@ global:
 server:
   livenessProbe: {initialDelaySeconds: 120, failureThreshold: 6}
   readinessProbe: {initialDelaySeconds: 90, failureThreshold: 6}
+# chart 1.9.2 references airbyte/connector-builder-server:2.0.1, which does not exist on Docker Hub (verified): the pod can never start.
+# Disabling it removes the in-UI connector builder only. TODO: re-enable when the chart/image tag are fixed.
+connector-builder-server:
+  enabled: false

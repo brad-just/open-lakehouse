@@ -25,5 +25,6 @@ consumers:
     namespace: {{ $c.namespace }}
     postgres: {{ has "postgres" $uses }}
     storage: {{ has "storage" $uses }}
+    createdb: {{ dig "postgresCreateDb" false $c }}
 {{- end }}
 {{- end }}
