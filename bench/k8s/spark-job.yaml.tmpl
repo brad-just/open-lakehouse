@@ -20,7 +20,7 @@ spec:
 ${SPARK_STORAGE_CONF}
   driver:
     cores: 1
-    memory: 1g      # TODO: tune per scale factor
+    memory: ${SPARK_DRIVER_MEMORY}      # TODO: tune per scale factor (1g OOMs on full TPC-DS at SF1)
     serviceAccount: spark
     ${SPARK_ENV_SECRETS}
     env:
@@ -32,7 +32,7 @@ ${SPARK_STORAGE_CONF}
   executor:
     instances: 1
     cores: 1
-    memory: 1g      # TODO: tune per scale factor
+    memory: ${SPARK_EXECUTOR_MEMORY}      # TODO: tune per scale factor
     ${SPARK_ENV_SECRETS}
     env:
       - {name: AWS_REGION, value: us-east-1}

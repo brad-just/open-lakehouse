@@ -13,13 +13,15 @@ spark.sql("USE lakehouse.%s" % target)
 
 def subst(sql):
     # Upstream queries are Trino-templated: [\"]${database}[\"].${schema}.${prefix}table (quotes optional) -> lakehouse.<schema>.table
-    sql = re.sub(r'"?\$\{database\}"?\."?\$\{schema\}"?\."?\$\{prefix\}(\w+)"?', r"lakehouse.%s.\1" % target, sql)
+    sql = re.sub(r'"\$\{database\}\.\$\{schema\}\.(\w+)"', r"\1", sql)   # upstream quirk: aliases like "${database}.${schema}.itemrevenue"
+    sql = re.sub(r'"?\$\{database\}"?\."?\$\{schema\}"?\."?(?:\$\{prefix\})?(\w+)"?', r"lakehouse.%s.\1" % target, sql)
     sql = sql.replace("${scale}", repr(float(sf)))
     return trino_to_spark(sql)
 
 def trino_to_spark(sql):
     """Minimal Trino -> Spark SQL dialect translation for the upstream benchmark queries."""
     sql = re.sub(r'"([^"]+)"', r"`\1`", sql)                                   # "ident" -> `ident`
+    sql = re.sub(r"DECIMAL\s+'(-?[\d.]+)'", r"\1BD", sql)                     # DECIMAL '0.9' -> 0.9BD
     sql = re.sub(r"OFFSET\s+(\d+)\s+LIMIT\s+(\d+)", r"LIMIT \2 OFFSET \1", sql, flags=re.I)  # Trino order -> Spark order
     return sql
 

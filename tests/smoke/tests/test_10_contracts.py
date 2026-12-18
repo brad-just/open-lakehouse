@@ -20,10 +20,13 @@ def test_postgres_contract(comp):
     assert DB_KEYS <= set(s), f"{comp}-db missing keys {DB_KEYS - set(s)}"
     if env.profile()["postgres"]["backend"] != "in-cluster":
         pytest.skip("login check implemented for the in-cluster Postgres only")
-    host, port = env.endpoint("lakehouse-system", "lakehouse-pg-rw", 5432)
-    with psycopg.connect(host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"],
-                         connect_timeout=15) as conn:
-        assert conn.execute("select 1").fetchone() == (1,)
+    def login():
+        host, port = env.endpoint("lakehouse-system", "lakehouse-pg-rw", 5432)   # re-resolved: the forward may have been restarted
+        with psycopg.connect(host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"],
+                             connect_timeout=15) as conn:
+            return conn.execute("select 1").fetchone() == (1,)
+
+    assert env.wait_for(login, timeout=60, interval=2, what=f"{comp} login to Postgres")
 
 
 @pytest.mark.parametrize("comp", consumers("storage") or [pytest.param("none", marks=pytest.mark.skip)])

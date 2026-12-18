@@ -33,7 +33,7 @@ def _storage_conf() -> dict[str, str]:
     return conf
 
 
-def run_spark_smoke(run_id: str, ns: str, timeout: int = 600) -> None:
+def run_spark_smoke(run_id: str, ns: str, timeout: int = 420) -> None:
     name = f"smoke-{run_id}"
     cm = client.V1ConfigMap(metadata=client.V1ObjectMeta(name=name), data={"smoke.py": SCRIPT})
     env.core().create_namespaced_config_map(NS, cm)
@@ -59,9 +59,9 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 600) -> None:
             "mainApplicationFile": "local:///opt/smoke/smoke.py", "arguments": [ns],
             "restartPolicy": {"type": "Never"}, "sparkConf": conf,
             "volumes": [{"name": "script", "configMap": {"name": name}}],
-            "driver": {"cores": 1, "memory": "1g", "serviceAccount": "spark",
+            "driver": {"cores": 1, "coreRequest": "100m", "memory": "512m", "serviceAccount": "spark",
                        "env": [{"name": "AWS_REGION", "value": "us-east-1"}], **secret_env, **mount},
-            "executor": {"instances": 1, "cores": 1, "memory": "1g",
+            "executor": {"instances": 1, "cores": 1, "coreRequest": "100m", "memory": "512m",
                          "env": [{"name": "AWS_REGION", "value": "us-east-1"}], **secret_env, **mount},
         },
     }
@@ -78,7 +78,9 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 600) -> None:
                 log = env.core().read_namespaced_pod_log(f"{name}-driver", NS, tail_lines=40)
                 raise AssertionError(f"SparkApplication {state}:\n{log}")
             time.sleep(5)
-        raise AssertionError(f"SparkApplication timed out (state={state})")
+        pods = [f"{p.metadata.name}:{p.status.phase}" for p in env.core().list_namespaced_pod(NS).items
+                if p.metadata.name.startswith(("smoke-", f"{name}"))]
+        raise AssertionError(f"SparkApplication timed out (state={state}); pods={pods}. Pending pods usually mean the node is out of memory")
     finally:
         api.delete_namespaced_custom_object("sparkoperator.k8s.io", "v1beta2", NS, "sparkapplications", name)
         env.core().delete_namespaced_config_map(name, NS)

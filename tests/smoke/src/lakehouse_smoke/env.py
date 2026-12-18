@@ -83,6 +83,8 @@ def endpoint(ns: str, svc: str, port: int) -> tuple[str, int]:
     if MODE == "incluster":
         return f"{svc}.{ns}.svc.cluster.local", port
     key = (ns, svc, port)
+    if key in _forwards and _forwards[key][0].poll() is not None:   # kubectl port-forward dies when its pod connection resets
+        del _forwards[key]
     if key not in _forwards:
         local = _free_port()
         proc = subprocess.Popen(
@@ -114,9 +116,9 @@ def close_forwards() -> None:
     _forwards.clear()
 
 
-def wait_for(fn, timeout: float = 120, interval: float = 3, what: str = "condition"):
+def wait_for(fn, timeout: float | None = None, interval: float = 3, what: str = "condition"):
     """Retry `fn` until it returns a truthy value or raises nothing; return its value. Raises AssertionError on timeout."""
-    deadline = time.time() + float(os.environ.get("SMOKE_WAIT", timeout))
+    deadline = time.time() + (timeout if timeout is not None else float(os.environ.get("SMOKE_WAIT", 180)))
     last = None
     while time.time() < deadline:
         try:
@@ -133,3 +135,26 @@ def wait_for(fn, timeout: float = 120, interval: float = 3, what: str = "conditi
 @contextmanager
 def noop():
     yield
+
+
+_UNITS = {"Ki": 1 / 1024, "Mi": 1, "Gi": 1024, "": 1 / 1024 / 1024}
+
+
+def _mib(q: str) -> float:
+    for u in ("Ki", "Mi", "Gi"):
+        if q.endswith(u):
+            return float(q[:-2]) * _UNITS[u]
+    return float(q) * _UNITS[""]
+
+
+def free_memory_mib() -> float:
+    """Allocatable node memory minus the memory requests of all scheduled pods (what the scheduler still has to give)."""
+    alloc = sum(_mib(n.status.allocatable["memory"]) for n in core().list_node().items)
+    used = 0.0
+    for p in core().list_pod_for_all_namespaces(field_selector="status.phase!=Succeeded,status.phase!=Failed").items:
+        if not p.spec.node_name:
+            continue
+        reqs = [_mib((c.resources.requests or {}).get("memory", "0")) for c in p.spec.containers]
+        init = [_mib((c.resources.requests or {}).get("memory", "0")) for c in (p.spec.init_containers or [])]
+        used += max(sum(reqs), max(init, default=0))
+    return alloc - used
