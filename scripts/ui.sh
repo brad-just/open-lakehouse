@@ -16,7 +16,7 @@ fwd nessie     nessie        nessie                      19120 19120
 fwd superset   superset      superset                    8088  8088
 fwd airflow    airflow       airflow-api-server          8081  8080
 fwd airbyte    airbyte       airbyte-airbyte-server-svc  8001  8001
-fwd seaweedfs  seaweedfs     seaweedfs-all-in-one        8333  8333
+fwd seaweedfs  seaweedfs     seaweedfs-all-in-one        9333  9333   # master UI; filer (file browser) is :8888, S3 API :8333 has no UI
 fwd grafana    observability kube-prometheus-stack-grafana 3000 80
 echo "Logins: run 'make creds'"
 wait
