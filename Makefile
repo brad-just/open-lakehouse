@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data airbyte-test quickstart
+.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file airbyte-test quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -81,6 +81,10 @@ logs: ## Tail logs of a component: make logs COMPONENT=trino
 
 demo-data: ## Load TPC-H demo tables into iceberg.demo: make demo-data [SCALE=tiny|sf1]
 	@scripts/demo-data.sh $(or $(SCALE),tiny)
+
+load-file: ## Load a CSV/TSV/Parquet/JSON-lines file into Iceberg: make load-file FILE=data.csv [TABLE=schema.name] [MODE=create|append|replace]
+	@test -n "$(FILE)" || { echo "usage: make load-file FILE=path [TABLE=schema.name] [MODE=create|append|replace]"; exit 1; }
+	@scripts/load_file.py "$(FILE)" $(if $(TABLE),--table $(TABLE)) $(if $(MODE),--mode $(MODE))
 
 airbyte-test: ## End-to-end Airbyte sync (Faker -> Postgres)
 	@scripts/airbyte-sync-test.sh

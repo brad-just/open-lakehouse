@@ -39,6 +39,7 @@ make logs COMPONENT=nessie
 make status                         # releases + any unhealthy pods
 ```
 - **Demo data**: `make demo-data` loads the TPC-H tables into `iceberg.demo` (plus a `revenue_by_nation` view); `make demo-data SCALE=sf1` for ~9M rows. Then query it from `make sql`, Superset (database `trino-lakehouse`, schema `demo`) or any Trino client.
+- **Load your own file**: `make load-file FILE=path/to/data.csv` creates `iceberg.uploads.data`. Formats: CSV, TSV, Parquet, JSON lines (`.jsonl`/`.ndjson`), chosen by extension. Options: `TABLE=schema.name` to pick the destination, `MODE=append` to add rows, `MODE=replace` to drop and recreate (the default `create` refuses to overwrite an existing table). The schema is inferred by Arrow and column names are lower-cased with symbols replaced by `_`. The file is written through the Nessie REST catalog into the object store, so Trino, Spark and Superset see it at once. It runs with `uv` (no install step) and needs the in-cluster SeaweedFS backend; on cloud profiles load via Trino, Spark or Airbyte.
 - **Query Iceberg**: `make sql`, then `create schema iceberg.demo; create table iceberg.demo.t as select * from tpch.tiny.orders;`. Data files land in the object store (`lakehouse` bucket), catalog state in Nessie, Nessie state in Postgres.
 - **Superset**: register a database with URI `trino://admin@trino.trino.svc.cluster.local:8080/iceberg`.
 - **Airflow**: a `lakehouse_smoke` DAG ships with the platform chart (`charts/lakehouse-core/dags/`). Real DAG delivery (git-sync) is a TODO.
@@ -68,7 +69,7 @@ Results are schema-validated JSON in `bench/results/`. Details and caveats: [doc
 | aws | S3 | RDS | EKS (`terraform/modules/aws`) |
 
 ## Make targets
-Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs airbyte-test quickstart new-component`.
+Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs demo-data load-file airbyte-test quickstart new-component`.
 
 ## Troubleshooting
 - **Pods Pending / `Insufficient memory`, API server timeouts**: the full stack plus a Spark job or Airbyte sync needs a 12 GB VM. On smaller VMs scale Trino and Superset to 0 for those jobs, or use the `ci` profile.
