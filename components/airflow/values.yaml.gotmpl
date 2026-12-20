@@ -23,6 +23,13 @@ dags:
 {{- if dig "sshKeySecret" "" $d }}
     sshKeySecret: {{ $d.sshKeySecret }}
 {{- end }}
+# Settings the DAG factory (dags/pipelines.py) uses to launch the dbt pod; its project is checked out from the same repo/branch.
+{{- $dbt := dig "dbt" (dict) .Values }}
+env:
+  - {name: DBT_IMAGE, value: {{ dig "image" "open-lakehouse/dbt:dev" $dbt | quote }}}
+  - {name: DBT_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $dbt | quote }}}
+  - {name: GIT_SYNC_REPO, value: {{ dig "repo" "" $d | quote }}}
+  - {name: GIT_SYNC_REF, value: {{ dig "branch" "main" $d | quote }}}
 # Credentials for the services DAGs call (Airbyte, Trino). Optional: absent = unauthenticated (local profile).
 # Keys read by dags/lakehouse_dags: AIRBYTE_API_TOKEN | AIRBYTE_CLIENT_ID+AIRBYTE_CLIENT_SECRET, TRINO_JWT | TRINO_PASSWORD, ...
 extraEnvFrom: |

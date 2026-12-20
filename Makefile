@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline quickstart
+.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -57,15 +57,16 @@ bench-report: ## Summarise results in bench/results/ as Markdown
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
 
-images: ## Build container images locally (spark, superset, bench)
+images: ## Build container images locally (spark, superset, bench, dbt)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
 	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
+	docker build -t open-lakehouse/dbt:dev docker/dbt
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
 
 load-images: ## Load locally built images into the kind cluster
-	@for i in spark spark-bench superset bench airbyte-minio-stub; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
+	@for i in spark spark-bench superset bench airbyte-minio-stub dbt; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
 
 ui: ## Port-forward all enabled web UIs to localhost (Trino 8080, Superset 8088, Airflow 8081, Airbyte 8001, ...)
 	@scripts/ui.sh
@@ -97,6 +98,9 @@ ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml 
 
 pipelines-validate: ## Validate pipeline definitions only
 	@scripts/py scripts/validate.py
+
+dbt: ## Run any dbt command in the dbt image against the local Trino: make dbt CMD="parse"  (needs a port-forward only for build/run)
+	@docker run --rm -v "$(CURDIR):/repo:ro" --network host open-lakehouse/dbt:dev $(CMD)
 
 run-pipeline: ## Trigger a pipeline DAG and wait: make run-pipeline NAME=faker_demo
 	@scripts/dag-run.sh pipeline_$(NAME)

@@ -16,13 +16,8 @@ source:
   # secrets:                                            # config keys filled from TF_VAR_source_secrets, never committed
   #   api_key: FAKER_API_KEY
 
-# Bronze: Airbyte writes iceberg.bronze.<name>_<stream> (append/overwrite per stream, raw + _airbyte_* columns).
-# Silver / gold: every .sql file below is ONE SELECT; the table name is the file name.
-#   silver/users.sql  ->  iceberg.silver.users          gold/sales_by_product.sql -> iceberg.gold.sales_by_product
-# Files run in name order inside a layer (prefix with 01_, 02_ when one depends on another); silver before gold.
-# Each run rebuilds the table (CREATE OR REPLACE TABLE ... AS <select>).
-
-checks:                                                 # run after gold; the DAG fails if one does not hold
-  - {table: bronze.faker_demo_users, min_rows: 1}
-  - {table: silver.users, min_rows: 1}
-  - {table: gold.sales_by_product, min_rows: 1}
+# Bronze: Airbyte writes iceberg.bronze.<name>_<stream> (raw records + _airbyte_* columns).
+# Silver / gold: dbt models in dbt/models/<name>/{silver,gold}, tagged <name>; the DAG runs `dbt build --select tag:<name>`
+# (models and tests). Row-count and key checks live in dbt tests (dbt/models/<name>/schema.yml).
+# dbt:
+#   select: "tag:faker_demo"   # optional override, any dbt selector (e.g. "+gold_model_name")

@@ -77,11 +77,10 @@ for b in sorted(storage_backends):
             if not os.path.isfile(os.path.join(ROOT, f)):
                 err("storage backend %s lacks %s" % (b, f))
 
-# 4b. pipelines: schema, directory == name, SQL layers, unique silver/gold table names
+# 4b. pipelines: schema, directory == name, matching dbt models (full parse runs in CI: `make dbt CMD=parse`)
 pipes = {}
 pdir = os.path.join(ROOT, "pipelines")
 if os.path.isdir(pdir):
-    seen_tables = {}
     for d in sorted(os.listdir(pdir)):
         pf = os.path.join("pipelines", d, "pipeline.yaml")
         if not os.path.isfile(os.path.join(ROOT, pf)):
@@ -93,21 +92,14 @@ if os.path.isdir(pdir):
             err("%s: %s" % (pf, e.message)); continue
         if spec["name"] != d:
             err("%s: name %r must equal its directory %r" % (pf, spec["name"], d))
-        for layer in ("silver", "gold"):
-            ldir = os.path.join(pdir, d, layer)
-            for f in sorted(os.listdir(ldir)) if os.path.isdir(ldir) else []:
-                if not f.endswith(".sql"):
-                    err("pipelines/%s/%s/%s: only .sql files are allowed" % (d, layer, f)); continue
-                table = re.sub(r"^\d+_", "", f[:-4])
-                if not re.match(r"^[a-z][a-z0-9_]*$", table):
-                    err("pipelines/%s/%s/%s: table name %r must match [a-z][a-z0-9_]*" % (d, layer, f, table))
-                key = layer + "." + table
-                if key in seen_tables:
-                    err("pipelines/%s/%s/%s: table %s is also built by pipeline %s" % (d, layer, f, key, seen_tables[key]))
-                seen_tables[key] = d
-                sql = io.open(os.path.join(ldir, f), encoding="utf-8").read()
-                if not re.search(r"^\s*(--[^\n]*\n\s*)*(select|with)\b", sql, re.I):
-                    err("pipelines/%s/%s/%s: must be a single SELECT (or WITH ...) statement" % (d, layer, f))
+        mdir = os.path.join(ROOT, "dbt", "models", d)
+        if not os.path.isdir(mdir):
+            err("%s: no dbt models directory dbt/models/%s" % (pf, d))
+        elif not any(f.endswith(".sql") for _, _, fs in os.walk(mdir) for f in fs):
+            err("dbt/models/%s has no .sql models" % d)
+        proj = load("dbt/dbt_project.yml") if os.path.isfile(os.path.join(ROOT, "dbt", "dbt_project.yml")) else {}
+        if d not in ((proj.get("models") or {}).get("lakehouse") or {}) and "select" not in (spec.get("dbt") or {}):
+            err("dbt/dbt_project.yml: add models.lakehouse.%s with +tags: [%s] (or set dbt.select in %s)" % (d, d, pf))
         pipes[d] = spec
 
 # 5. secret smell (cheap; CI also runs gitleaks)

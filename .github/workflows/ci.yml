@@ -20,6 +20,8 @@ jobs:
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - uses: hashicorp/setup-terraform@v3
       - run: make validate
+      - name: dbt parse (models, sources, tests compile; no warehouse needed)
+        run: DBT_PROFILES_DIR=dbt DBT_PROJECT_DIR=dbt uvx --from dbt-trino==1.12.0 --with dbt-core==1.12.8 dbt parse
       - name: Render every profile (no cluster)
         run: |
           for e in local ci; do helmfile -e "$e" template > /dev/null; done

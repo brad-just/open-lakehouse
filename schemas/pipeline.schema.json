@@ -19,17 +19,10 @@
         "secrets": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9_]+$"}}
       }
     },
-    "checks": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["table"],
-        "additionalProperties": false,
-        "properties": {
-          "table": {"type": "string", "pattern": "^(bronze|silver|gold)\\.[a-z0-9_]+$"},
-          "min_rows": {"type": "integer", "minimum": 0}
-        }
-      }
+    "dbt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"select": {"type": "string", "description": "dbt node selector; default tag:<name>."}}
     }
   }
 }

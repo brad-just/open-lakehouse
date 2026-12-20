@@ -1,0 +1,10 @@
+version: 2
+sources:
+  - name: faker_demo_bronze
+    description: Raw Airbyte output (append only, with _airbyte_* columns). Written by Airbyte, never by dbt.
+    database: iceberg
+    schema: bronze
+    tables:
+      - {name: faker_demo_users}
+      - {name: faker_demo_products}
+      - {name: faker_demo_purchases}
