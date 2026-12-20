@@ -7,8 +7,3 @@ postgres:
 secrets:
   backend: generated      # generated (chart-created K8s Secrets) | aws-secrets-manager | azure-key-vault
 sizing: small
-# Per-component overrides. Airbyte is OFF by default locally: it needs a MinIO-compatible image you choose
-# (see backends/storage/seaweedfs/airbyte.yaml.gotmpl). To enable: set enabled: true and images.airbyteMinio.
-components:
-  airbyte: {enabled: false}
-# images: {airbyteMinio: "repository:tag"}

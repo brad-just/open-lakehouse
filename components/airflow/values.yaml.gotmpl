@@ -8,7 +8,17 @@ webserverSecretKeySecretName: airflow-app
 dags:
   persistence: {enabled: false}
   gitSync:
-    enabled: false   # TODO: configure git-sync for DAG delivery
+    enabled: false   # TODO: git-sync for real DAG delivery; platform smoke DAGs ship via the ConfigMap below
+# DAGs from the platform chart's `airflow-dags` ConfigMap, visible to every Airflow pod (incl. KubernetesExecutor task pods).
+volumes:
+  - name: platform-dags
+    configMap: {name: airflow-dags}
+volumeMounts:
+  - name: platform-dags
+    mountPath: /opt/airflow/dags/lakehouse_smoke.py
+    subPath: lakehouse_smoke.py   # per-file subPath: a directory mount of a ConfigMap trips Airflow's symlink-loop check
+    readOnly: true
+# TODO: one volumeMount per file in charts/lakehouse-core/dags/ (or replace with git-sync).
 # Helm hooks + `helm --wait` deadlock (pods wait for the migration Job, which only starts after the wait): run the jobs as plain resources.
 migrateDatabaseJob: {useHelmHooks: false}
 createUserJob: {useHelmHooks: false}

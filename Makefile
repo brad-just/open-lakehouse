@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status test bench bench-report new-component images
+.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file airbyte-test quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -43,8 +43,10 @@ status: ## Release + pod status
 	@helmfile -e $(PROFILE) status 2>/dev/null | head -40 || true
 	@kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded 2>/dev/null || true
 
-test: ## Run smoke tests for every enabled component (helm test)
-	@scripts/smoke.sh $(PROFILE)
+smoke: ## Startup smoke suite for every enabled component (uv + pytest). SMOKE_ARGS='--fast' skips Spark/Airflow/Airbyte flows
+	@cd tests/smoke && uv run lakehouse-smoke --profile $(PROFILE) $(SMOKE_ARGS)
+
+test: smoke ## Alias for smoke
 
 bench: ## Run a benchmark: make bench SUITE=tpch ENGINE=trino SF=1
 	@bench/run.sh $(SUITE) $(ENGINE) $(SF) $(PROFILE)
@@ -59,4 +61,32 @@ images: ## Build container images locally (spark, superset, bench)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
+	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
+
+load-images: ## Load locally built images into the kind cluster
+	@for i in spark spark-bench superset bench airbyte-minio-stub; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
+
+ui: ## Port-forward all enabled web UIs to localhost (Trino 8080, Superset 8088, Airflow 8081, Airbyte 8001, ...)
+	@scripts/ui.sh
+
+creds: ## Show default/generated credentials for the local profile
+	@scripts/creds.sh
+
+sql: ## Open an interactive Trino shell (or: make sql Q="select 1")
+	@kubectl -n trino exec -it deploy/trino-coordinator -- trino --catalog iceberg $(if $(Q),--execute "$(Q)")
+
+logs: ## Tail logs of a component: make logs COMPONENT=trino
+	@scripts/logs.sh $(COMPONENT)
+
+demo-data: ## Load TPC-H demo tables into iceberg.demo: make demo-data [SCALE=tiny|sf1]
+	@scripts/demo-data.sh $(or $(SCALE),tiny)
+
+load-file: ## Load a CSV/TSV/Parquet/JSON-lines file into Iceberg: make load-file FILE=data.csv [TABLE=schema.name] [MODE=create|append|replace]
+	@test -n "$(FILE)" || { echo "usage: make load-file FILE=path [TABLE=schema.name] [MODE=create|append|replace]"; exit 1; }
+	@scripts/load_file.py "$(FILE)" $(if $(TABLE),--table $(TABLE)) $(if $(MODE),--mode $(MODE))
+
+airbyte-test: ## End-to-end Airbyte sync (Faker -> Postgres)
+	@scripts/airbyte-sync-test.sh
+
+quickstart: cluster-up images load-images up smoke ## Everything from scratch on a laptop: cluster, images, deploy, smoke test

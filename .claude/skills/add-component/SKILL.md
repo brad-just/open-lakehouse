@@ -10,5 +10,5 @@ description: Add a new platform component (e.g. Kafka, Grafana, JupyterHub) to o
 4. **Values**: write backend-neutral `components/<name>/values.yaml.gotmpl`. If `uses: [storage]`, add `backends/storage/{seaweedfs,s3,adls}/<name>.yaml.gotmpl` for EVERY storage backend (validation fails otherwise).
 5. **Show chart keys, don't guess**: `helm show values <repo>/<chart> --version <v>`.
 6. **Validate**: `make validate`, then `make diff PROFILE=local COMPONENT=<name>` and, if a cluster is up, `make up COMPONENT=<name>`.
-7. **Smoke test + docs**: extend `scripts/smoke.sh` if there's an observable behaviour; add a row to `docs/components.md`.
+7. **Smoke test + docs**: add a `@pytest.mark.component("<name>")` health check to `tests/smoke/tests/test_20_components.py` (and a flow in `test_30_flows.py` if it integrates with others); add a row to `docs/components.md`.
 Leave `enabled: false` unless the user wants it on by default. Report anything you couldn't verify.
