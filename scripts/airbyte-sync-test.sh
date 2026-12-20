@@ -9,7 +9,7 @@ PF=$!; trap 'kill $PF 2>/dev/null' EXIT
 for _ in $(seq 1 20); do curl -fs "http://localhost:$PORT/api/v1/health" >/dev/null 2>&1 && break; sleep 1; done
 
 api() { curl -fsS -X "$1" "$B$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
-js()  { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)"; }
+js()  { "$(dirname "$0")/py" -c "import sys,json;d=json.load(sys.stdin);print($1)"; }
 find_id() { api GET "$1" | js "next((x['$2'] for x in d.get('data',[]) if x['name']=='$3'),'')"; }
 
 WS=$(api GET /workspaces | js "d['data'][0]['workspaceId']")

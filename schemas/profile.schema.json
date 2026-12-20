@@ -7,6 +7,16 @@
     "postgres": {"type": "object", "required": ["backend"], "properties": {"backend": {"enum": ["in-cluster", "aws-rds", "azure-flexible"]}}},
     "secrets": {"type": "object", "required": ["backend"], "properties": {"backend": {"enum": ["generated", "aws-secrets-manager", "azure-key-vault"]}}},
     "sizing": {"enum": ["small", "medium", "large"]},
-    "components": {"type": "object"}
+    "components": {"type": "object"},
+    "dags": {
+      "type": "object",
+      "required": ["repo"],
+      "properties": {
+        "repo": {"type": "string"},
+        "branch": {"type": "string"},
+        "credentialsSecret": {"type": "string"},
+        "sshKeySecret": {"type": "string"}
+      }
+    }
   }
 }

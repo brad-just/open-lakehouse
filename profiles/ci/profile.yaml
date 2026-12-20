@@ -7,3 +7,8 @@ components:
   airbyte: {enabled: false}
   airflow: {enabled: false}
   superset: {enabled: false}
+# DAGs and pipeline definitions are delivered by git-sync from this repo (dags/ + pipelines/). Point it at your fork or branch.
+# Private repo: add credentialsSecret (HTTPS token) or sshKeySecret and see docs/authentication.md.
+dags:
+  repo: https://github.com/brad-just/open-lakehouse.git
+  branch: main

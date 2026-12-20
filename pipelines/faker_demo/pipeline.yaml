@@ -1,0 +1,28 @@
+# Example pipeline: Airbyte "Sample Data (Faker)" -> bronze (raw, via Airbyte) -> silver (clean) -> gold (marts).
+# Format: schemas/pipeline.schema.json. Copy this directory to add a pipeline: Terraform registers the Airbyte side
+# (`make ingest-apply`) and the Airflow DAG `pipeline_<name>` appears on the next git-sync. No other edits needed.
+name: faker_demo
+description: Synthetic users, products and purchases; demonstrates the medallion flow end to end.
+schedule: "@daily"          # Airflow cron or preset; null = trigger manually
+tags: [demo]
+
+source:
+  definition_id: dfd88b22-b603-4c3d-aad7-3701784586b1   # Airbyte connector id; list with `make ingest-defs`
+  config:                                               # passed to Airbyte as the source configuration
+    sourceType: faker
+    count: 500
+    seed: 0
+    records_per_slice: 500
+  # secrets:                                            # config keys filled from TF_VAR_source_secrets, never committed
+  #   api_key: FAKER_API_KEY
+
+# Bronze: Airbyte writes iceberg.bronze.<name>_<stream> (append/overwrite per stream, raw + _airbyte_* columns).
+# Silver / gold: every .sql file below is ONE SELECT; the table name is the file name.
+#   silver/users.sql  ->  iceberg.silver.users          gold/sales_by_product.sql -> iceberg.gold.sales_by_product
+# Files run in name order inside a layer (prefix with 01_, 02_ when one depends on another); silver before gold.
+# Each run rebuilds the table (CREATE OR REPLACE TABLE ... AS <select>).
+
+checks:                                                 # run after gold; the DAG fails if one does not hold
+  - {table: bronze.faker_demo_users, min_rows: 1}
+  - {table: silver.users, min_rows: 1}
+  - {table: gold.sales_by_product, min_rows: 1}

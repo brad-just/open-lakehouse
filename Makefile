@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file airbyte-test quickstart
+.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate airbyte-test quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -18,7 +18,7 @@ doctor: ## Check required tools and cluster connectivity
 	@scripts/doctor.sh
 
 validate: ## Static checks (schemas, graph, backends, secrets, terraform fmt/validate, shell syntax). No cluster needed
-	@python3 scripts/validate.py
+	@scripts/py scripts/validate.py
 	@scripts/lint.sh
 
 lint: validate ## Alias for validate
@@ -52,7 +52,7 @@ bench: ## Run a benchmark: make bench SUITE=tpch ENGINE=trino SF=1
 	@bench/run.sh $(SUITE) $(ENGINE) $(SF) $(PROFILE)
 
 bench-report: ## Summarise results in bench/results/ as Markdown
-	@python3 bench/runner/report.py bench/results
+	@scripts/py bench/runner/report.py bench/results
 
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
@@ -85,6 +85,18 @@ demo-data: ## Load TPC-H demo tables into iceberg.demo: make demo-data [SCALE=ti
 load-file: ## Load a CSV/TSV/Parquet/JSON-lines file into Iceberg: make load-file FILE=data.csv [TABLE=schema.name] [MODE=create|append|replace]
 	@test -n "$(FILE)" || { echo "usage: make load-file FILE=path [TABLE=schema.name] [MODE=create|append|replace]"; exit 1; }
 	@scripts/load_file.py "$(FILE)" $(if $(TABLE),--table $(TABLE)) $(if $(MODE),--mode $(MODE))
+
+ingest-plan: ## Show what Terraform would change in Airbyte for pipelines/*/pipeline.yaml
+	@scripts/ingest-apply.sh plan
+
+ingest-apply: ## Register pipelines/*/pipeline.yaml in Airbyte (sources, bronze destination, connections) via Terraform
+	@scripts/ingest-apply.sh apply
+
+ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml (needs Airbyte running)
+	@scripts/ingest-defs.sh
+
+pipelines-validate: ## Validate pipeline definitions only
+	@scripts/py scripts/validate.py
 
 airbyte-test: ## End-to-end Airbyte sync (Faker -> Postgres)
 	@scripts/airbyte-sync-test.sh

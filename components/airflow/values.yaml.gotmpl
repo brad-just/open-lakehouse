@@ -5,20 +5,30 @@ data:
   metadataSecretName: airflow-db   # platform chart emits key `connection` (alias of `uri`)
 fernetKeySecretName: airflow-app
 webserverSecretKeySecretName: airflow-app
+# DAGs (dags/) and pipeline definitions (pipelines/) come from git-sync: adding a pipeline = a git push, no redeploy.
+# The whole repo is checked out; Airflow's DAG folder is its dags/ subdirectory, pipelines/ is a sibling.
+{{- $d := dig "dags" (dict) .Values }}
 dags:
   persistence: {enabled: false}
   gitSync:
-    enabled: false   # TODO: git-sync for real DAG delivery; platform smoke DAGs ship via the ConfigMap below
-# DAGs from the platform chart's `airflow-dags` ConfigMap, visible to every Airflow pod (incl. KubernetesExecutor task pods).
-volumes:
-  - name: platform-dags
-    configMap: {name: airflow-dags}
-volumeMounts:
-  - name: platform-dags
-    mountPath: /opt/airflow/dags/lakehouse_smoke.py
-    subPath: lakehouse_smoke.py   # per-file subPath: a directory mount of a ConfigMap trips Airflow's symlink-loop check
-    readOnly: true
-# TODO: one volumeMount per file in charts/lakehouse-core/dags/ (or replace with git-sync).
+    enabled: {{ if dig "repo" "" $d }}true{{ else }}false{{ end }}
+    repo: {{ dig "repo" "" $d | quote }}
+    branch: {{ dig "branch" "main" $d | quote }}
+    ref: {{ dig "branch" "main" $d | quote }}
+    subPath: dags
+    period: 30s
+{{- if dig "credentialsSecret" "" $d }}
+    credentialsSecret: {{ $d.credentialsSecret }}
+{{- end }}
+{{- if dig "sshKeySecret" "" $d }}
+    sshKeySecret: {{ $d.sshKeySecret }}
+{{- end }}
+# Credentials for the services DAGs call (Airbyte, Trino). Optional: absent = unauthenticated (local profile).
+# Keys read by dags/lakehouse_dags: AIRBYTE_API_TOKEN | AIRBYTE_CLIENT_ID+AIRBYTE_CLIENT_SECRET, TRINO_JWT | TRINO_PASSWORD, ...
+extraEnvFrom: |
+  - secretRef:
+      name: lakehouse-pipeline-auth
+      optional: true
 # Helm hooks + `helm --wait` deadlock (pods wait for the migration Job, which only starts after the wait): run the jobs as plain resources.
 migrateDatabaseJob: {useHelmHooks: false}
 createUserJob: {useHelmHooks: false}

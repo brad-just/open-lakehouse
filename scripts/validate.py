@@ -77,6 +77,39 @@ for b in sorted(storage_backends):
             if not os.path.isfile(os.path.join(ROOT, f)):
                 err("storage backend %s lacks %s" % (b, f))
 
+# 4b. pipelines: schema, directory == name, SQL layers, unique silver/gold table names
+pipes = {}
+pdir = os.path.join(ROOT, "pipelines")
+if os.path.isdir(pdir):
+    seen_tables = {}
+    for d in sorted(os.listdir(pdir)):
+        pf = os.path.join("pipelines", d, "pipeline.yaml")
+        if not os.path.isfile(os.path.join(ROOT, pf)):
+            continue
+        spec = load(pf)
+        try:
+            jsonschema.validate(spec, schema("pipeline.schema.json"))
+        except jsonschema.ValidationError as e:
+            err("%s: %s" % (pf, e.message)); continue
+        if spec["name"] != d:
+            err("%s: name %r must equal its directory %r" % (pf, spec["name"], d))
+        for layer in ("silver", "gold"):
+            ldir = os.path.join(pdir, d, layer)
+            for f in sorted(os.listdir(ldir)) if os.path.isdir(ldir) else []:
+                if not f.endswith(".sql"):
+                    err("pipelines/%s/%s/%s: only .sql files are allowed" % (d, layer, f)); continue
+                table = re.sub(r"^\d+_", "", f[:-4])
+                if not re.match(r"^[a-z][a-z0-9_]*$", table):
+                    err("pipelines/%s/%s/%s: table name %r must match [a-z][a-z0-9_]*" % (d, layer, f, table))
+                key = layer + "." + table
+                if key in seen_tables:
+                    err("pipelines/%s/%s/%s: table %s is also built by pipeline %s" % (d, layer, f, key, seen_tables[key]))
+                seen_tables[key] = d
+                sql = io.open(os.path.join(ldir, f), encoding="utf-8").read()
+                if not re.search(r"^\s*(--[^\n]*\n\s*)*(select|with)\b", sql, re.I):
+                    err("pipelines/%s/%s/%s: must be a single SELECT (or WITH ...) statement" % (d, layer, f))
+        pipes[d] = spec
+
 # 5. secret smell (cheap; CI also runs gitleaks)
 pat = re.compile(r"(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|password\s*[:=]\s*[\"']?[A-Za-z0-9/+]{16,})", re.I)
 skip = {".git", ".terraform", "node_modules", ".venv", "__pycache__", ".pytest_cache"}
@@ -97,4 +130,4 @@ if errors:
     print("validate: FAILED")
     for e in errors: print("  - " + e)
     sys.exit(1)
-print("validate: ok (%d components, storage backends checked: %s)" % (len(comps), ", ".join(sorted(storage_backends))))
+print("validate: ok (%d components, %d pipelines, storage backends checked: %s)" % (len(comps), len(pipes), ", ".join(sorted(storage_backends))))
