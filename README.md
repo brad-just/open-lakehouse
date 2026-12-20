@@ -38,6 +38,7 @@ make sql Q="select * from tpch.tiny.nation limit 5"
 make logs COMPONENT=nessie
 make status                         # releases + any unhealthy pods
 ```
+- **Demo data**: `make demo-data` loads the TPC-H tables into `iceberg.demo` (plus a `revenue_by_nation` view); `make demo-data SCALE=sf1` for ~9M rows. Then query it from `make sql`, Superset (database `trino-lakehouse`, schema `demo`) or any Trino client.
 - **Query Iceberg**: `make sql`, then `create schema iceberg.demo; create table iceberg.demo.t as select * from tpch.tiny.orders;`. Data files land in the object store (`lakehouse` bucket), catalog state in Nessie, Nessie state in Postgres.
 - **Superset**: register a database with URI `trino://admin@trino.trino.svc.cluster.local:8080/iceberg`.
 - **Airflow**: a `lakehouse_smoke` DAG ships with the platform chart (`charts/lakehouse-core/dags/`). Real DAG delivery (git-sync) is a TODO.
