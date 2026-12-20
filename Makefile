@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate airbyte-test quickstart
+.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -93,12 +93,12 @@ ingest-apply: ## Register pipelines/*/pipeline.yaml in Airbyte (sources, bronze 
 	@scripts/ingest-apply.sh apply
 
 ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml (needs Airbyte running)
-	@scripts/ingest-defs.sh
+	@scripts/ingest-defs.sh $(FILTER)
 
 pipelines-validate: ## Validate pipeline definitions only
 	@scripts/py scripts/validate.py
 
-airbyte-test: ## End-to-end Airbyte sync (Faker -> Postgres)
-	@scripts/airbyte-sync-test.sh
+run-pipeline: ## Trigger a pipeline DAG and wait: make run-pipeline NAME=faker_demo
+	@scripts/dag-run.sh pipeline_$(NAME)
 
 quickstart: cluster-up images load-images up smoke ## Everything from scratch on a laptop: cluster, images, deploy, smoke test

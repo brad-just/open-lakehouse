@@ -5,6 +5,7 @@ import pytest
 import requests
 
 from lakehouse_smoke import env
+from lakehouse_smoke.airflow import run_dag
 from lakehouse_smoke.spark import run_spark_smoke
 
 
@@ -54,23 +55,8 @@ def _schema_exists(sql, name):
 @pytest.mark.flow
 @pytest.mark.slow
 def test_airflow_dag_run():
-    """Scheduler -> KubernetesExecutor task pods -> in-cluster Trino/Nessie."""
-    u = env.url("airflow", "airflow-api-server", 8080)
-    tok = env.wait_for(lambda: requests.post(f"{u}/auth/token", json={"username": "admin", "password": "admin"},
-                                             timeout=20).json()["access_token"], timeout=120, what="Airflow token")
-    h = {"Authorization": f"Bearer {tok}"}
-    env.wait_for(lambda: requests.get(f"{u}/api/v2/dags/lakehouse_smoke", headers=h, timeout=20).ok,
-                 timeout=180, what="DAG lakehouse_smoke to be parsed")
-    requests.patch(f"{u}/api/v2/dags/lakehouse_smoke", headers=h, json={"is_paused": False}, timeout=20)
-    run = requests.post(f"{u}/api/v2/dags/lakehouse_smoke/dagRuns", headers=h, json={"logical_date": None}, timeout=20).json()
-    rid = run["dag_run_id"]
-
-    def finished():
-        s = requests.get(f"{u}/api/v2/dags/lakehouse_smoke/dagRuns/{rid}", headers=h, timeout=20).json()["state"]
-        assert s != "failed", "DAG run failed"
-        return s == "success"
-
-    env.wait_for(finished, timeout=300, interval=5, what="DAG run success")
+    """git-sync -> scheduler -> KubernetesExecutor task pods -> in-cluster Trino/Nessie."""
+    run_dag("lakehouse_smoke")
 
 
 @pytest.mark.component("superset")
@@ -99,17 +85,29 @@ def test_superset_queries_trino():
     assert r.status_code == 200 and r.json()["data"][0]["c"] == 25, r.text
 
 
+def _airbyte_connection_exists(name: str) -> bool:
+    u = env.url("airbyte", "airbyte-airbyte-server-svc", 8001)
+    data = requests.get(f"{u}/api/public/v1/connections?limit=500", timeout=30).json().get("data", [])
+    return any(c["name"] == name for c in data)
+
+
 @pytest.mark.component("airbyte")
+@pytest.mark.component("airflow")
+@pytest.mark.component("trino")
 @pytest.mark.flow
 @pytest.mark.slow
-def test_airbyte_faker_to_postgres():
-    """Airbyte (public API) syncs a Faker source into Postgres; logs/state go to the object store."""
-    import subprocess
+def test_medallion_pipeline_faker_demo(sql):
+    """Airflow -> Airbyte sync into Iceberg bronze -> Trino builds silver and gold -> row-count checks."""
+    if not (env.REPO / "pipelines/faker_demo/pipeline.yaml").exists():
+        pytest.skip("pipelines/faker_demo is not present")
+    if not _airbyte_connection_exists("faker_demo"):
+        pytest.skip("Airbyte connection 'faker_demo' is not registered: run `make ingest-apply` first")
     need = 4400   # replication pod requests: orchestrator 2Gi + source 1Gi + destination 1Gi (+ slack)
     free = env.free_memory_mib()
     if free < need and env.MODE == "local" and not os.environ.get("SMOKE_FORCE_AIRBYTE"):
         pytest.skip(f"only {free:.0f} MiB of schedulable memory left, a sync pod needs ~{need} MiB: scale Trino/Superset "
                     "to 0 (kubectl scale) or set SMOKE_FORCE_AIRBYTE=1")
-    r = subprocess.run(["bash", str(env.REPO / "scripts/airbyte-sync-test.sh")], capture_output=True, text=True, timeout=1500)
-    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
-    assert "users|500" in r.stdout
+    run_dag("pipeline_faker_demo", timeout=1500)
+    assert sql("select count(*) from iceberg.bronze.faker_demo_users")[0][0] == 500
+    assert sql("select count(*) from iceberg.silver.users")[0][0] == 500
+    assert sql("select count(*) from iceberg.gold.sales_by_product")[0][0] > 0
