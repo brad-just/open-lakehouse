@@ -2,7 +2,7 @@
 # Report missing tooling. Read-only.
 set -u
 miss=0
-for t in kubectl helm helmfile docker python3; do
+for t in kubectl helm helmfile docker uv; do
   command -v "$t" >/dev/null || { echo "MISSING required: $t"; miss=1; }
 done
 for t in kind terraform jq shellcheck; do

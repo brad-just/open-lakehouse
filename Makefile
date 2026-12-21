@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file airbyte-test quickstart
+.PHONY: help doctor validate lint fmt fmt-check cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -18,7 +18,7 @@ doctor: ## Check required tools and cluster connectivity
 	@scripts/doctor.sh
 
 validate: ## Static checks (schemas, graph, backends, secrets, terraform fmt/validate, shell syntax). No cluster needed
-	@python3 scripts/validate.py
+	@scripts/py scripts/validate.py
 	@scripts/lint.sh
 
 lint: validate ## Alias for validate
@@ -29,6 +29,12 @@ cluster-up: ## Create the local kind cluster (PROFILE=local only)
 
 cluster-down: ## Delete the local kind cluster (DESTRUCTIVE: removes all local data)
 	@kind delete cluster --name $(CLUSTER)
+
+fmt: ## Format Python (Black) and JSON
+	@scripts/fmt.sh
+
+fmt-check: ## Check formatting without changing files
+	@scripts/fmt.sh --check
 
 up: validate ## Deploy the platform for PROFILE (COMPONENT=name to deploy one)
 	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --skip-diff-on-install --suppress-secrets
@@ -52,20 +58,21 @@ bench: ## Run a benchmark: make bench SUITE=tpch ENGINE=trino SF=1
 	@bench/run.sh $(SUITE) $(ENGINE) $(SF) $(PROFILE)
 
 bench-report: ## Summarise results in bench/results/ as Markdown
-	@python3 bench/runner/report.py bench/results
+	@scripts/py bench/runner/report.py bench/results
 
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
 
-images: ## Build container images locally (spark, superset, bench)
+images: ## Build container images locally (spark, superset, bench, dbt)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
 	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
+	docker build -t open-lakehouse/dbt:dev docker/dbt
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
 
 load-images: ## Load locally built images into the kind cluster
-	@for i in spark spark-bench superset bench airbyte-minio-stub; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
+	@for i in spark spark-bench superset bench airbyte-minio-stub dbt; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
 
 ui: ## Port-forward all enabled web UIs to localhost (Trino 8080, Superset 8088, Airflow 8081, Airbyte 8001, ...)
 	@scripts/ui.sh
@@ -86,7 +93,22 @@ load-file: ## Load a CSV/TSV/Parquet/JSON-lines file into Iceberg: make load-fil
 	@test -n "$(FILE)" || { echo "usage: make load-file FILE=path [TABLE=schema.name] [MODE=create|append|replace]"; exit 1; }
 	@scripts/load_file.py "$(FILE)" $(if $(TABLE),--table $(TABLE)) $(if $(MODE),--mode $(MODE))
 
-airbyte-test: ## End-to-end Airbyte sync (Faker -> Postgres)
-	@scripts/airbyte-sync-test.sh
+ingest-plan: ## Show what Terraform would change in Airbyte for pipelines/*/pipeline.yaml
+	@scripts/ingest-apply.sh plan
+
+ingest-apply: ## Register pipelines/*/pipeline.yaml in Airbyte (sources, bronze destination, connections) via Terraform
+	@scripts/ingest-apply.sh apply
+
+ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml (needs Airbyte running)
+	@scripts/ingest-defs.sh $(FILTER)
+
+pipelines-validate: ## Validate pipeline definitions only
+	@scripts/py scripts/validate.py
+
+dbt: ## Run a dbt command in the dbt image, e.g. make dbt CMD=parse (parse needs no Trino; build/run need TRINO_HOST reachable)
+	@docker run --rm -e TRINO_HOST -e TRINO_PORT -e TRINO_USER -v "$(CURDIR):/repo:ro" open-lakehouse/dbt:dev $(CMD)
+
+run-pipeline: ## Trigger a pipeline DAG and wait: make run-pipeline NAME=faker_demo
+	@scripts/dag-run.sh pipeline_$(NAME)
 
 quickstart: cluster-up images load-images up smoke ## Everything from scratch on a laptop: cluster, images, deploy, smoke test

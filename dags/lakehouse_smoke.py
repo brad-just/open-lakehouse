@@ -1,8 +1,9 @@
-"""Platform smoke DAG, shipped with the platform chart (ConfigMap `airflow-dags`).
+"""Platform smoke DAG, delivered by git-sync like every DAG in dags/.
 
 Runs on the KubernetesExecutor (each task is its own pod) and exercises in-cluster connectivity from Airflow to
-Trino and Nessie. Dependency-free on purpose (stdlib only). Replace with real DAG delivery (git-sync) for real work.
+Trino and Nessie. Dependency-free on purpose (stdlib only).
 """
+
 import json
 import urllib.request
 from datetime import datetime

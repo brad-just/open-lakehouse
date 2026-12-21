@@ -1,12 +1,101 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["storage", "postgres", "secrets"],
+  "required": [
+    "storage",
+    "postgres",
+    "secrets"
+  ],
   "properties": {
-    "storage": {"type": "object", "required": ["backend"], "properties": {"backend": {"enum": ["seaweedfs", "s3", "adls"]}}},
-    "postgres": {"type": "object", "required": ["backend"], "properties": {"backend": {"enum": ["in-cluster", "aws-rds", "azure-flexible"]}}},
-    "secrets": {"type": "object", "required": ["backend"], "properties": {"backend": {"enum": ["generated", "aws-secrets-manager", "azure-key-vault"]}}},
-    "sizing": {"enum": ["small", "medium", "large"]},
-    "components": {"type": "object"}
+    "storage": {
+      "type": "object",
+      "required": [
+        "backend"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "seaweedfs",
+            "s3",
+            "adls"
+          ]
+        }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "required": [
+        "backend"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "in-cluster",
+            "aws-rds",
+            "azure-flexible"
+          ]
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "required": [
+        "backend"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "generated",
+            "aws-secrets-manager",
+            "azure-key-vault"
+          ]
+        }
+      }
+    },
+    "sizing": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ]
+    },
+    "components": {
+      "type": "object"
+    },
+    "dbt": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "imagePullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "dags": {
+      "type": "object",
+      "required": [
+        "repo"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "credentialsSecret": {
+          "type": "string"
+        },
+        "sshKeySecret": {
+          "type": "string"
+        }
+      }
+    }
   }
 }

@@ -1,0 +1,18 @@
+# Connection settings come from the environment so the same project runs locally and in cloud profiles.
+# Auth: set TRINO_METHOD=ldap (basic) or jwt and the matching TRINO_PASSWORD / TRINO_JWT to turn authentication on
+# later, see docs/authentication.md. Default: none.
+lakehouse:
+  target: main
+  outputs:
+    main:
+      type: trino
+      method: "{{ env_var('TRINO_METHOD', 'none') }}"
+      host: "{{ env_var('TRINO_HOST', 'trino.trino.svc.cluster.local') }}"
+      port: "{{ env_var('TRINO_PORT', '8080') | as_number }}"
+      user: "{{ env_var('TRINO_USER', 'dbt') }}"
+      password: "{{ env_var('TRINO_PASSWORD', '') }}"
+      jwt_token: "{{ env_var('TRINO_JWT', '') }}"
+      http_scheme: "{{ env_var('TRINO_SCHEME', 'http') }}"
+      database: iceberg
+      schema: silver          # only the fallback; models set their own schema
+      threads: 4

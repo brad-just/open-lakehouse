@@ -1,0 +1,19 @@
+name: lakehouse
+version: "1.0.0"
+config-version: 2
+profile: lakehouse
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+# target/log paths are set via DBT_TARGET_PATH / DBT_LOG_PATH (the repo checkout is read-only for the dbt user)
+
+# Layout: models/<pipeline>/{silver,gold}/*.sql. Every model gets its pipeline name as a tag, which is how Airflow's
+# `pipeline_<name>` DAG selects it (`dbt build --select tag:<name>`), and lands in schema silver or gold.
+models:
+  lakehouse:
+    +on_table_exists: replace     # CREATE OR REPLACE TABLE for `table` materializations (Iceberg)
+    +persist_docs: {relation: true, columns: true}   # descriptions become Iceberg table/column comments
+    faker_demo:
+      +tags: ["faker_demo"]
+      silver: {+schema: silver, +materialized: table}
+      gold: {+schema: gold, +materialized: table}

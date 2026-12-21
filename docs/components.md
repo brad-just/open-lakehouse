@@ -19,4 +19,4 @@ Version coupling to watch: Iceberg runtime (Spark image) ↔ Nessie server ↔ T
 ## Getting data in
 - **Demo data**: `make demo-data [SCALE=tiny|sf1]` (TPC-H into `iceberg.demo`, via Trino).
 - **Your files**: `make load-file FILE=... [TABLE=schema.name] [MODE=create|append|replace]` (`scripts/load_file.py`, PyIceberg through the Nessie REST catalog). Nessie vends its in-cluster object-store endpoint to REST clients, which overrides a client-side endpoint; the script re-points the table FileIO at a port-forward to work around that.
-- **Sources**: Airbyte (`make airbyte-test` shows a Faker to Postgres sync), or Spark jobs via `SparkApplication`.
+- **Sources**: Airbyte pipelines straight into Iceberg `bronze` (see [pipelines.md](pipelines.md): `make ingest-apply`), or Spark jobs via `SparkApplication`.

@@ -15,6 +15,7 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 |---|---|
 | Check tools | `make doctor` |
 | Static validation (no cluster) | `make validate` — **run before every commit** |
+| Format (Black + JSON, line length 120) | `make fmt` (CI runs `make fmt-check`) |
 | Local cluster + platform | `make cluster-up && make up PROFILE=local` |
 | Preview changes | `make diff PROFILE=<p> [COMPONENT=c]` |
 | Smoke test | `make test PROFILE=<p>` |
@@ -36,6 +37,16 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 - Resource sizing in `profiles/<env>/values/`; the base component values stay minimal.
 - When a chart's value keys are uncertain, check `helm show values <repo>/<chart> --version <pinned>` rather than guessing.
 - Document new backends/components in `docs/` in the same change.
+
+## Python guidelines
+Apply to every new Python component and to any file you substantially change. Existing code is being brought in line: see `docs/python-review.md`.
+- **uv for everything**: every Python component is a uv project (`pyproject.toml` + committed `uv.lock`; PEP 723 inline metadata for single-file scripts). Run with `uv run`, add dependencies with `uv add`, install in images with `uv sync --frozen`. No `pip install`, no ad-hoc virtualenvs, no reliance on the host `python3`.
+- **Object-oriented design with explicit interfaces**: model each capability as an abstract base class (`abc.ABC` + `@abstractmethod`) or `typing.Protocol`, and code against it, not against a concrete class. Concrete implementations are small, single-purpose classes that receive their collaborators through the constructor (dependency injection). Prefer composition over inheritance; no module-level mutable state or global singletons.
+- **Dataclasses for plain data**: use `@dataclass(frozen=True, slots=True)` for internal value objects and results. Do not pass bare dicts or tuples between functions.
+- **Pydantic for external data**: parse and validate everything that crosses a boundary (YAML/JSON files, environment variables, HTTP responses, CLI input) with pydantic v2 models (`BaseModel`, `pydantic-settings` for env). Fail at the boundary with a clear error; trust the typed object afterwards.
+- **Type hints everywhere**: annotate all function signatures, return types and class attributes (modern syntax: `list[str]`, `X | None`). Keep the code clean under `mypy --strict` or `pyright`, where practical.
+- **Documentation**: a module docstring stating purpose, and a Google-style docstring (`Args`, `Returns`, `Raises`) on every public class, function and method. Comments explain *why*, not what.
+- **Readability**: Black (line length 120, `make fmt`) formatting; small functions; descriptive names; no bare `except`; raise specific exception types; use `logging`, not `print`, in library code.
 
 ## Where things live
 `components/` registry + per-component values · `backends/` per-backend values · `profiles/` env selection + sizing · `charts/lakehouse-core/` contract chart ·

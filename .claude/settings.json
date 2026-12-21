@@ -1,28 +1,66 @@
 {
   "permissions": {
     "allow": [
-      "Bash(make validate)", "Bash(make lint)", "Bash(make doctor)", "Bash(make diff:*)", "Bash(make status:*)", "Bash(make test:*)", "Bash(make bench-report)", "Bash(make help)",
+      "Bash(make validate)",
+      "Bash(make lint)",
+      "Bash(make doctor)",
+      "Bash(make diff:*)",
+      "Bash(make status:*)",
+      "Bash(make test:*)",
+      "Bash(make bench-report)",
+      "Bash(make help)",
       "Bash(python3 scripts/validate.py)",
-      "Bash(kubectl get:*)", "Bash(kubectl describe:*)", "Bash(kubectl logs:*)", "Bash(kubectl top:*)", "Bash(kubectl config current-context)",
-      "Bash(helm list:*)", "Bash(helm show values:*)", "Bash(helm template:*)", "Bash(helm lint:*)", "Bash(helmfile -e * lint)", "Bash(helmfile -e * template)", "Bash(helmfile -e * diff:*)",
-      "Bash(terraform fmt:*)", "Bash(terraform validate)", "Bash(terraform plan:*)"
+      "Bash(kubectl get:*)",
+      "Bash(kubectl describe:*)",
+      "Bash(kubectl logs:*)",
+      "Bash(kubectl top:*)",
+      "Bash(kubectl config current-context)",
+      "Bash(helm list:*)",
+      "Bash(helm show values:*)",
+      "Bash(helm template:*)",
+      "Bash(helm lint:*)",
+      "Bash(helmfile -e * lint)",
+      "Bash(helmfile -e * template)",
+      "Bash(helmfile -e * diff:*)",
+      "Bash(terraform fmt:*)",
+      "Bash(terraform validate)",
+      "Bash(terraform plan:*)"
     ],
     "ask": [
-      "Bash(make up:*)", "Bash(make down:*)", "Bash(make cluster-down)", "Bash(make bench:*)",
-      "Bash(helmfile:*)", "Bash(helm install:*)", "Bash(helm upgrade:*)", "Bash(helm uninstall:*)",
-      "Bash(kubectl apply:*)", "Bash(kubectl delete:*)", "Bash(kubectl edit:*)", "Bash(kubectl patch:*)",
-      "Bash(terraform apply:*)", "Bash(terraform destroy:*)"
+      "Bash(make up:*)",
+      "Bash(make down:*)",
+      "Bash(make cluster-down)",
+      "Bash(make bench:*)",
+      "Bash(helmfile:*)",
+      "Bash(helm install:*)",
+      "Bash(helm upgrade:*)",
+      "Bash(helm uninstall:*)",
+      "Bash(kubectl apply:*)",
+      "Bash(kubectl delete:*)",
+      "Bash(kubectl edit:*)",
+      "Bash(kubectl patch:*)",
+      "Bash(terraform apply:*)",
+      "Bash(terraform destroy:*)"
     ],
     "deny": [
-      "Read(./**/terraform.tfvars)", "Read(./**/*.tfstate)", "Read(./.env*)",
-      "Bash(kubectl get secret*-o*)", "Bash(kubectl delete namespace:*)", "Bash(git push --force:*)"
+      "Read(./**/terraform.tfvars)",
+      "Read(./**/*.tfstate)",
+      "Read(./.env*)",
+      "Bash(kubectl get secret*-o*)",
+      "Bash(kubectl delete namespace:*)",
+      "Bash(git push --force:*)"
     ]
   },
   "hooks": {
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
-        "hooks": [{"type": "command", "command": "$CLAUDE_PROJECT_DIR/scripts/hook-validate.sh"}]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/scripts/hook-validate.sh"
+          }
+        ]
       }
     ]
   }

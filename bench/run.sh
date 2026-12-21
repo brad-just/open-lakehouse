@@ -51,5 +51,5 @@ else
   echo "unknown engine: $ENGINE (trino|spark)"; exit 1
 fi
 
-python3 bench/runner/report.py bench/results --validate "$OUT"
+scripts/py bench/runner/report.py bench/results --validate "$OUT"
 echo "result: $OUT"

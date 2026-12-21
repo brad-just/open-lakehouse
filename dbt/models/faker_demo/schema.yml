@@ -1,0 +1,20 @@
+version: 2
+models:
+  - name: users
+    description: One clean row per user (latest extract wins).
+    columns:
+      - {name: id, description: Source user id, data_tests: [unique, not_null]}
+  - name: products
+    description: One row per product (car make/model) with its list price.
+    columns:
+      - {name: id, description: Source product id, data_tests: [unique, not_null]}
+  - name: purchases
+    description: One row per purchase, with a returned flag.
+    columns:
+      - {name: id, description: Source purchase id, data_tests: [unique, not_null]}
+      - {name: user_id, data_tests: [{relationships: {arguments: {to: ref('users'), field: id}}}]}
+      - {name: product_id, data_tests: [{relationships: {arguments: {to: ref('products'), field: id}}}]}
+  - name: sales_by_product
+    description: Gold mart. Purchases, returns and net revenue per product.
+    data_tests:
+      - min_rows: {arguments: {n: 1}}

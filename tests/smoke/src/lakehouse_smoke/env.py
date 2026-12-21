@@ -1,4 +1,5 @@
 """Profile/registry discovery, Kubernetes access and port-forward management for the smoke suite."""
+
 from __future__ import annotations
 
 import base64
@@ -83,13 +84,16 @@ def endpoint(ns: str, svc: str, port: int) -> tuple[str, int]:
     if MODE == "incluster":
         return f"{svc}.{ns}.svc.cluster.local", port
     key = (ns, svc, port)
-    if key in _forwards and _forwards[key][0].poll() is not None:   # kubectl port-forward dies when its pod connection resets
+    if (
+        key in _forwards and _forwards[key][0].poll() is not None
+    ):  # kubectl port-forward dies when its pod connection resets
         del _forwards[key]
     if key not in _forwards:
         local = _free_port()
         proc = subprocess.Popen(
             ["kubectl", "-n", ns, "port-forward", f"svc/{svc}", f"{local}:{port}"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         for _ in range(100):
             if proc.poll() is not None:
