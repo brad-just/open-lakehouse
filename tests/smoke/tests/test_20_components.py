@@ -18,6 +18,16 @@ def test_nessie_iceberg_rest():
     assert "defaults" in cfg and "overrides" in cfg
 
 
+@pytest.mark.component("nessie")
+def test_nessie_catalog_is_persistent():
+    """The catalog must live in PostgreSQL: an in-memory store silently loses every table on a pod restart."""
+    cm = env.core().read_namespaced_config_map("nessie", env.namespace("nessie"))
+    props = "\n".join((cm.data or {}).values())
+    assert (
+        "nessie.version.store.type=JDBC2" in props
+    ), "Nessie is not using the JDBC2 version store (see components/nessie)"
+
+
 @pytest.mark.component("trino")
 def test_trino_up_and_catalogs(sql):
     u = env.url("trino", "trino", 8080)
