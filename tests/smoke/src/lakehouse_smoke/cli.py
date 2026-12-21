@@ -19,8 +19,9 @@ def main() -> None:
     ap.add_argument("--report", default="smoke-report", help="write <report>.xml (JUnit)")
     a, rest = ap.parse_known_args()
     os.environ.update(SMOKE_PROFILE=a.profile, SMOKE_WAIT=str(a.wait), SMOKE_MODE=a.mode)
-    import pytest
     from pathlib import Path
+
+    import pytest
 
     args = [str(Path(__file__).resolve().parents[2] / "tests"), f"--junitxml={a.report}.xml"]
     if a.fast:

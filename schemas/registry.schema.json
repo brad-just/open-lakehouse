@@ -1,96 +1,149 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "type": "object",
+  "$defs": {
+    "Component": {
+      "additionalProperties": false,
+      "description": "One Helm release the platform can deploy.\n\nAttributes:\n    repo: Key into ``Registry.repositories`` (``local`` = ``./charts/<chart>``).\n    chart: Chart name.\n    version: Exact pinned chart version.\n    namespace: Target namespace.\n    enabled: Default on/off; profiles override it.\n    needs: Components that must be ready first (drives deploy order).\n    uses: Backend contracts consumed (selects ``backends/<kind>/<backend>/<name>.yaml.gotmpl``).\n    requires: Only deploy when the selected backends match.\n    postgres_create_db: Grant the in-cluster DB role CREATEDB.\n    timeout: Helm timeout in seconds.",
+      "properties": {
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "chart": {
+          "title": "Chart",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+",
+          "title": "Version",
+          "type": "string"
+        },
+        "namespace": {
+          "pattern": "^[a-z0-9-]+$",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "needs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Needs",
+          "type": "array"
+        },
+        "uses": {
+          "items": {
+            "enum": [
+              "storage",
+              "postgres"
+            ],
+            "type": "string"
+          },
+          "title": "Uses",
+          "type": "array"
+        },
+        "requires": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Requires"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "postgresCreateDb": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postgrescreatedb"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "minimum": 60,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout"
+        }
+      },
+      "required": [
+        "repo",
+        "chart",
+        "version",
+        "namespace",
+        "enabled"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "Requires": {
+      "additionalProperties": false,
+      "description": "Backends a component requires; every given key must match the profile (keys are ANDed).",
+      "properties": {
+        "storage": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Storage",
+          "type": "array"
+        },
+        "postgres": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Postgres",
+          "type": "array"
+        },
+        "secrets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secrets",
+          "type": "array"
+        }
+      },
+      "title": "Requires",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole registry: Helm repositories plus components.",
+  "properties": {
+    "repositories": {
+      "additionalProperties": {
+        "pattern": "^https://",
+        "type": "string"
+      },
+      "title": "Repositories",
+      "type": "object"
+    },
+    "components": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Component"
+      },
+      "title": "Components",
+      "type": "object"
+    }
+  },
   "required": [
     "repositories",
     "components"
   ],
-  "properties": {
-    "repositories": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string",
-        "pattern": "^https://"
-      }
-    },
-    "components": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "required": [
-          "repo",
-          "chart",
-          "version",
-          "namespace",
-          "enabled"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "repo": {
-            "type": "string"
-          },
-          "chart": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string",
-            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"
-          },
-          "namespace": {
-            "type": "string",
-            "pattern": "^[a-z0-9-]+$"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "uses": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "storage",
-                "postgres"
-              ]
-            }
-          },
-          "requires": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "storage": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "postgres": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "secrets": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "postgresCreateDb": {
-            "type": "boolean"
-          },
-          "timeout": {
-            "type": "integer",
-            "minimum": 60
-          }
-        }
-      }
-    }
-  }
+  "title": "Registry",
+  "type": "object"
 }

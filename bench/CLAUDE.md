@@ -1,2 +1,2 @@
 @../AGENTS.md
-Results must validate against `schemas/bench-result.schema.json`. Don't vendor TPC query text (fetched at image build). When comparing runs, require identical profile, scale factor and worker count; call out differences.
+Results are validated by `lakehouse.models.BenchResult` (the JSON Schema in `schemas/` is generated from it). The Trino runner is `src/lakehouse/bench/`; the Spark runner (`bench/spark_runner.py`) is stdlib-only because the Spark image has no pydantic. Don't vendor TPC query text (fetched at image build). When comparing runs, require identical profile, scale factor and worker count; call out differences.

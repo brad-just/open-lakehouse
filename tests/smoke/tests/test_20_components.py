@@ -2,7 +2,6 @@
 
 import pytest
 import requests
-
 from lakehouse_smoke import env
 
 

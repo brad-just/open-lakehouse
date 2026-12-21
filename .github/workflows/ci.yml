@@ -20,6 +20,12 @@ jobs:
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - uses: hashicorp/setup-terraform@v3
       - run: make fmt-check
+      - name: Lint, types and unit tests
+        run: |
+          uv run ruff check .
+          uv run mypy
+          uv run pytest -q
+          uv run --no-dev python scripts/gen-schemas.py --check
       - run: make validate
       - name: dbt parse (models, sources, tests compile; no warehouse needed)
         run: DBT_PROFILES_DIR=dbt DBT_PROJECT_DIR=dbt uvx --from dbt-trino==1.12.0 --with dbt-core==1.12.8 dbt parse

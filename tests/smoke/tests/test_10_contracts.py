@@ -4,22 +4,21 @@ import boto3
 import psycopg
 import pytest
 from botocore.config import Config
-
 from lakehouse_smoke import env
 
 DB_KEYS = {"host", "port", "database", "username", "password", "jdbc-url", "uri", "connection"}
 
 
 def consumers(kind):
-    return [c for c, v in env.registry().items() if kind in (v.get("uses") or []) and env.enabled(c)]
+    return [c for c, v in env.registry().items() if kind in v.uses and env.enabled(c)]
 
 
 @pytest.mark.parametrize("comp", consumers("postgres") or [pytest.param("none", marks=pytest.mark.skip)])
 def test_postgres_contract(comp):
     ns = env.namespace(comp)
     s = env.wait_for(lambda: env.secret(ns, f"{comp}-db"), what=f"secret {comp}-db")
-    assert DB_KEYS <= set(s), f"{comp}-db missing keys {DB_KEYS - set(s)}"
-    if env.profile()["postgres"]["backend"] != "in-cluster":
+    assert set(s) >= DB_KEYS, f"{comp}-db missing keys {DB_KEYS - set(s)}"
+    if env.profile().postgres.backend != "in-cluster":
         pytest.skip("login check implemented for the in-cluster Postgres only")
 
     def login():

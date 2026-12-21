@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint fmt fmt-check cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
+.PHONY: help doctor validate lint fmt fmt-check schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -36,6 +36,12 @@ fmt: ## Format Python (Black) and JSON
 fmt-check: ## Check formatting without changing files
 	@scripts/fmt.sh --check
 
+schemas: ## Regenerate schemas/*.json from the pydantic models
+	@uv run --quiet --no-dev python scripts/gen-schemas.py
+
+unit: ## Unit tests (no cluster)
+	@uv run --quiet pytest -q
+
 up: validate ## Deploy the platform for PROFILE (COMPONENT=name to deploy one)
 	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --skip-diff-on-install --suppress-secrets
 
@@ -58,7 +64,7 @@ bench: ## Run a benchmark: make bench SUITE=tpch ENGINE=trino SF=1
 	@bench/run.sh $(SUITE) $(ENGINE) $(SF) $(PROFILE)
 
 bench-report: ## Summarise results in bench/results/ as Markdown
-	@scripts/py bench/runner/report.py bench/results
+	@uv run --quiet --no-dev lakehouse-bench-report bench/results
 
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
