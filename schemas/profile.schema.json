@@ -1,101 +1,227 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "type": "object",
-  "required": [
-    "storage",
-    "postgres",
-    "secrets"
-  ],
-  "properties": {
-    "storage": {
-      "type": "object",
-      "required": [
-        "backend"
-      ],
+  "$defs": {
+    "DagSyncSpec": {
+      "additionalProperties": false,
+      "description": "Where Airflow git-syncs DAGs and dbt models from (YAML keys are camelCase).",
       "properties": {
-        "backend": {
-          "enum": [
-            "seaweedfs",
-            "s3",
-            "adls"
-          ]
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "credentialsSecret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credentialssecret"
+        },
+        "sshKeySecret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sshkeysecret"
         }
-      }
-    },
-    "postgres": {
-      "type": "object",
+      },
       "required": [
-        "backend"
+        "repo"
       ],
+      "title": "DagSyncSpec",
+      "type": "object"
+    },
+    "DbtImageSpec": {
+      "additionalProperties": false,
+      "description": "Image settings for the dbt pod launched by pipeline DAGs.",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image"
+        },
+        "imagePullPolicy": {
+          "anyOf": [
+            {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imagepullpolicy"
+        }
+      },
+      "title": "DbtImageSpec",
+      "type": "object"
+    },
+    "PostgresChoice": {
+      "additionalProperties": true,
+      "description": "PostgreSQL backend and its settings.",
       "properties": {
         "backend": {
           "enum": [
             "in-cluster",
             "aws-rds",
             "azure-flexible"
-          ]
+          ],
+          "title": "Backend",
+          "type": "string"
         }
-      }
-    },
-    "secrets": {
-      "type": "object",
+      },
       "required": [
         "backend"
       ],
+      "title": "PostgresChoice",
+      "type": "object"
+    },
+    "SecretsChoice": {
+      "additionalProperties": true,
+      "description": "Secrets backend and its settings.",
       "properties": {
         "backend": {
           "enum": [
             "generated",
             "aws-secrets-manager",
             "azure-key-vault"
-          ]
+          ],
+          "title": "Backend",
+          "type": "string"
         }
-      }
-    },
-    "sizing": {
-      "enum": [
-        "small",
-        "medium",
-        "large"
-      ]
-    },
-    "components": {
+      },
+      "required": [
+        "backend"
+      ],
+      "title": "SecretsChoice",
       "type": "object"
     },
-    "dbt": {
-      "type": "object",
+    "StorageChoice": {
+      "additionalProperties": true,
+      "description": "Object storage backend and its settings (account, bucket, ...).",
       "properties": {
-        "image": {
+        "backend": {
+          "enum": [
+            "seaweedfs",
+            "s3",
+            "adls"
+          ],
+          "title": "Backend",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend"
+      ],
+      "title": "StorageChoice",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "A deployment profile.\n\nAttributes:\n    storage: Object storage backend.\n    postgres: PostgreSQL backend.\n    secrets: Secrets backend.\n    sizing: Resource sizing class.\n    components: Per-component overrides, keyed by component name.\n    dags: Git-sync settings for Airflow.\n    dbt: dbt pod image settings.",
+  "properties": {
+    "storage": {
+      "$ref": "#/$defs/StorageChoice"
+    },
+    "postgres": {
+      "$ref": "#/$defs/PostgresChoice"
+    },
+    "secrets": {
+      "$ref": "#/$defs/SecretsChoice"
+    },
+    "sizing": {
+      "anyOf": [
+        {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
           "type": "string"
         },
-        "imagePullPolicy": {
-          "enum": [
-            "Always",
-            "IfNotPresent",
-            "Never"
-          ]
+        {
+          "type": "null"
         }
-      }
+      ],
+      "default": null,
+      "title": "Sizing"
+    },
+    "components": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Components"
     },
     "dags": {
-      "type": "object",
-      "required": [
-        "repo"
-      ],
-      "properties": {
-        "repo": {
-          "type": "string"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DagSyncSpec"
         },
-        "branch": {
-          "type": "string"
-        },
-        "credentialsSecret": {
-          "type": "string"
-        },
-        "sshKeySecret": {
-          "type": "string"
+        {
+          "type": "null"
         }
-      }
+      ],
+      "default": null
+    },
+    "dbt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DbtImageSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
-  }
+  },
+  "required": [
+    "storage",
+    "postgres",
+    "secrets"
+  ],
+  "title": "Profile",
+  "type": "object"
 }

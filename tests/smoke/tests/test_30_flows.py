@@ -4,7 +4,6 @@ import os
 
 import pytest
 import requests
-
 from lakehouse_smoke import env
 from lakehouse_smoke.airflow import run_dag
 from lakehouse_smoke.spark import run_spark_smoke

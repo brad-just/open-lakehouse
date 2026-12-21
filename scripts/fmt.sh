@@ -3,7 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-}
-files=$(git ls-files '*.py')
-# shellcheck disable=SC2086
-uv run --quiet --no-project --with black==26.12.0 black ${mode:+--check --diff --quiet} $files
-scripts/py scripts/fmt-json.py $mode
+uv run --quiet black ${mode:+--check --diff --quiet} .
+uv run --quiet --no-dev python scripts/fmt-json.py $mode
