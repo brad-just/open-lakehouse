@@ -16,6 +16,7 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 | Check tools | `make doctor` |
 | Static validation (no cluster) | `make validate` — **run before every commit** |
 | Format (Black + JSON, line length 120) | `make fmt` (CI runs `make fmt-check`) |
+| Install git hooks (once per clone) | `make hooks`; run all on demand with `make precommit` (pre-push also runs unit tests) |
 | Unit tests / lint / types | `make unit`; `uv run ruff check .`; `uv run mypy` (strict) |
 | Regenerate JSON Schemas from the models | `make schemas` (never edit `schemas/*.json` by hand) |
 | Local cluster + platform | `make cluster-up && make up PROFILE=local` |
@@ -41,6 +42,7 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 - Document new backends/components in `docs/` in the same change.
 
 ## Python guidelines
+Quality gates are enforced by pre-commit hooks (`.pre-commit-config.yaml`, installed with `make hooks`) and again in CI. Never bypass them with `--no-verify`; fix the finding.
 Apply to every new Python component and to any file you substantially change. The shared code lives in the `lakehouse` package (`src/lakehouse`, root `pyproject.toml`); `docs/python-review.md` records the review and what is still open.
 - **uv for everything**: every Python component is a uv project (`pyproject.toml` + committed `uv.lock`; PEP 723 inline metadata for single-file scripts). Run with `uv run`, add dependencies with `uv add`, install in images with `uv sync --frozen`. No `pip install`, no ad-hoc virtualenvs, no reliance on the host `python3`.
 - **Object-oriented design with explicit interfaces**: model each capability as an abstract base class (`abc.ABC` + `@abstractmethod`) or `typing.Protocol`, and code against it, not against a concrete class. Concrete implementations are small, single-purpose classes that receive their collaborators through the constructor (dependency injection). Prefer composition over inheritance; no module-level mutable state or global singletons.

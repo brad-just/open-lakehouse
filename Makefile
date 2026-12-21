@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint fmt fmt-check schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
+.PHONY: help doctor validate lint fmt fmt-check hooks precommit schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -35,6 +35,12 @@ fmt: ## Format Python (Black) and JSON
 
 fmt-check: ## Check formatting without changing files
 	@scripts/fmt.sh --check
+
+hooks: ## Install the git pre-commit and pre-push hooks (.pre-commit-config.yaml)
+	@uv run --quiet pre-commit install --install-hooks
+
+precommit: ## Run every pre-commit hook on all files
+	@uv run --quiet pre-commit run --all-files
 
 schemas: ## Regenerate schemas/*.json from the pydantic models
 	@uv run --quiet --no-dev python scripts/gen-schemas.py

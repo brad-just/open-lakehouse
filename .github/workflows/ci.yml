@@ -20,6 +20,8 @@ jobs:
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
       - uses: hashicorp/setup-terraform@v3
       - run: make fmt-check
+      - name: pre-commit hooks (same rules as local commits)
+        run: uv run pre-commit run --all-files
       - name: Lint, types and unit tests
         run: |
           uv run ruff check .

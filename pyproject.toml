@@ -15,7 +15,7 @@ lakehouse-bench = "lakehouse.bench.cli:run_main"
 lakehouse-bench-report = "lakehouse.bench.cli:report_main"
 
 [dependency-groups]
-dev = ["black==26.12.0", "ruff>=0.8", "mypy>=1.13", "pytest>=8", "types-requests", "types-PyYAML"]
+dev = ["black==26.12.0", "ruff>=0.8", "mypy>=1.13", "pytest>=8", "types-requests", "types-PyYAML", "pre-commit==4.0.1"]
 
 [build-system]
 requires = ["hatchling"]
