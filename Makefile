@@ -99,8 +99,8 @@ ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml 
 pipelines-validate: ## Validate pipeline definitions only
 	@scripts/py scripts/validate.py
 
-dbt: ## Run any dbt command in the dbt image against the local Trino: make dbt CMD="parse"  (needs a port-forward only for build/run)
-	@docker run --rm -v "$(CURDIR):/repo:ro" --network host open-lakehouse/dbt:dev $(CMD)
+dbt: ## Run a dbt command in the dbt image, e.g. make dbt CMD=parse (parse needs no Trino; build/run need TRINO_HOST reachable)
+	@docker run --rm -e TRINO_HOST -e TRINO_PORT -e TRINO_USER -v "$(CURDIR):/repo:ro" open-lakehouse/dbt:dev $(CMD)
 
 run-pipeline: ## Trigger a pipeline DAG and wait: make run-pipeline NAME=faker_demo
 	@scripts/dag-run.sh pipeline_$(NAME)
