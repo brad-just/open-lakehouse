@@ -1,24 +1,14 @@
-import base64
-import json
 import os
-import urllib.error
-import urllib.request
+
+import requests
 
 
 def request(method: str, url: str, body=None, headers=None, timeout: int = 60):
-    data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
-    h = {"Content-Type": "application/json", **(headers or {})}
-    req = urllib.request.Request(url, data=data, headers=h, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"{method} {url} -> HTTP {e.code}: {e.read().decode(errors='replace')[:500]}") from None
-
-
-def basic(user: str, password: str) -> str:
-    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+    """JSON request helper; returns the decoded body ({} when empty) and raises RuntimeError with the server's message."""
+    r = requests.request(method, url, json=body, headers=headers, timeout=timeout)
+    if not r.ok:
+        raise RuntimeError(f"{method} {url} -> HTTP {r.status_code}: {r.text[:500]}")
+    return r.json() if r.content else {}
 
 
 def env(name: str):

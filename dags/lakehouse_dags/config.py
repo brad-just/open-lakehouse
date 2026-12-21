@@ -11,6 +11,9 @@ DAG code. Credentials are optional: with none set, requests are sent unauthentic
 Inject them with a Kubernetes Secret named `lakehouse-pipeline-auth` in the airflow namespace (optional; see
 docs/authentication.md); the Airflow release loads it via extraEnvFrom when present.
 """
+
 import os
 
-AIRBYTE_URL = os.environ.get("AIRBYTE_URL", "http://airbyte-airbyte-server-svc.airbyte.svc.cluster.local:8001").rstrip("/")
+AIRBYTE_URL = os.environ.get("AIRBYTE_URL", "http://airbyte-airbyte-server-svc.airbyte.svc.cluster.local:8001").rstrip(
+    "/"
+)

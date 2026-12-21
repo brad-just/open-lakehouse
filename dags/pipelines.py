@@ -10,6 +10,7 @@
 Add a pipeline by adding a directory; nothing here changes. Invalid definitions show up as a failing
 `pipeline_<name>_INVALID` DAG, not as a broken scheduler.
 """
+
 import os
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +32,7 @@ GIT_SYNC_IMAGE = os.environ.get("GIT_SYNC_IMAGE", "registry.k8s.io/git-sync/git-
 GIT_SYNC_REPO = os.environ.get("GIT_SYNC_REPO", "https://github.com/brad-just/open-lakehouse.git")
 GIT_SYNC_REF = os.environ.get("GIT_SYNC_REF", "main")
 NAMESPACE = os.environ.get("DBT_NAMESPACE", "airflow")
-CHECKOUT = "/git/repo"   # git-sync --root=/git --link=repo
+CHECKOUT = "/git/repo"  # git-sync --root=/git --link=repo
 
 
 def dbt_task(name: str, select: str):
@@ -50,13 +51,26 @@ def dbt_task(name: str, select: str):
             k8s.V1EnvVar(name="DBT_PROJECT_DIR", value=f"{CHECKOUT}/dbt"),
         ],
         env_from=[k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name="lakehouse-pipeline-auth", optional=True))],
-        init_containers=[k8s.V1Container(
-            name="git-sync",
-            image=GIT_SYNC_IMAGE,
-            args=["--repo", GIT_SYNC_REPO, "--ref", GIT_SYNC_REF, "--root", "/git", "--link", "repo", "--depth", "1",
-                  "--one-time"],
-            volume_mounts=[k8s.V1VolumeMount(name="repo", mount_path="/git")],
-        )],
+        init_containers=[
+            k8s.V1Container(
+                name="git-sync",
+                image=GIT_SYNC_IMAGE,
+                args=[
+                    "--repo",
+                    GIT_SYNC_REPO,
+                    "--ref",
+                    GIT_SYNC_REF,
+                    "--root",
+                    "/git",
+                    "--link",
+                    "repo",
+                    "--depth",
+                    "1",
+                    "--one-time",
+                ],
+                volume_mounts=[k8s.V1VolumeMount(name="repo", mount_path="/git")],
+            )
+        ],
         volumes=[k8s.V1Volume(name="repo", empty_dir=k8s.V1EmptyDirVolumeSource())],
         volume_mounts=[k8s.V1VolumeMount(name="repo", mount_path="/git", read_only=True)],
         security_context=k8s.V1PodSecurityContext(fs_group=65533),
@@ -73,9 +87,16 @@ def build_dag(root: Path):
         raise ValueError(f"{root}: directory name must equal pipeline name {name!r}")
     select = (spec.get("dbt") or {}).get("select", f"tag:{name}")
 
-    @dag(dag_id=f"pipeline_{name}", description=spec.get("description"), schedule=spec.get("schedule"),
-         start_date=datetime(2024, 1, 1), catchup=False, max_active_runs=1,
-         tags=["pipeline", *spec.get("tags", [])], default_args={"retries": 1})
+    @dag(
+        dag_id=f"pipeline_{name}",
+        description=spec.get("description"),
+        schedule=spec.get("schedule"),
+        start_date=datetime(2024, 1, 1),
+        catchup=False,
+        max_active_runs=1,
+        tags=["pipeline", *spec.get("tags", [])],
+        default_args={"retries": 1},
+    )
     def pipeline():
         @task
         def airbyte_sync():
@@ -90,8 +111,13 @@ def invalid_dag(root: Path, err: Exception):
     """A broken definition must not hide the other pipelines: expose it as a DAG whose only task fails with the reason."""
     msg = f"{type(err).__name__}: {err}"
 
-    @dag(dag_id=f"pipeline_{root.name}_INVALID", schedule=None, start_date=datetime(2024, 1, 1), catchup=False,
-         tags=["pipeline", "invalid"])
+    @dag(
+        dag_id=f"pipeline_{root.name}_INVALID",
+        schedule=None,
+        start_date=datetime(2024, 1, 1),
+        catchup=False,
+        tags=["pipeline", "invalid"],
+    )
     def broken():
         @task
         def explain():

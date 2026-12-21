@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
+.PHONY: help doctor validate lint fmt fmt-check cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -29,6 +29,12 @@ cluster-up: ## Create the local kind cluster (PROFILE=local only)
 
 cluster-down: ## Delete the local kind cluster (DESTRUCTIVE: removes all local data)
 	@kind delete cluster --name $(CLUSTER)
+
+fmt: ## Format Python (Black) and JSON
+	@scripts/fmt.sh
+
+fmt-check: ## Check formatting without changing files
+	@scripts/fmt.sh --check
 
 up: validate ## Deploy the platform for PROFILE (COMPONENT=name to deploy one)
 	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --skip-diff-on-install --suppress-secrets

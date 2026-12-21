@@ -1,4 +1,5 @@
 """L3: cross-component flows. Each flow cleans up after itself and uses a unique name per run."""
+
 import os
 
 import pytest
@@ -66,22 +67,35 @@ def test_superset_queries_trino():
     """Superset registers Trino and runs a SQL Lab query against it."""
     u = env.url("superset", "superset", 8088)
     s = requests.Session()
-    tok = env.wait_for(lambda: s.post(f"{u}/api/v1/security/login", timeout=20,
-                                      json={"username": "admin", "password": "admin", "provider": "db"}).json()["access_token"],
-                       timeout=120, what="Superset login")
+    tok = env.wait_for(
+        lambda: s.post(
+            f"{u}/api/v1/security/login", timeout=20, json={"username": "admin", "password": "admin", "provider": "db"}
+        ).json()["access_token"],
+        timeout=120,
+        what="Superset login",
+    )
     s.headers["Authorization"] = f"Bearer {tok}"
     csrf = s.get(f"{u}/api/v1/security/csrf_token/", timeout=20).json()["result"]
     s.headers.update({"X-CSRFToken": csrf, "Referer": u})
     dbs = s.get(f"{u}/api/v1/database/", timeout=20).json()["result"]
     db = next((d["id"] for d in dbs if d["database_name"] == "trino-lakehouse"), None)
     if db is None:
-        r = s.post(f"{u}/api/v1/database/", timeout=30, json={
-            "database_name": "trino-lakehouse", "expose_in_sqllab": True,
-            "sqlalchemy_uri": "trino://admin@trino.trino.svc.cluster.local:8080/iceberg"})
+        r = s.post(
+            f"{u}/api/v1/database/",
+            timeout=30,
+            json={
+                "database_name": "trino-lakehouse",
+                "expose_in_sqllab": True,
+                "sqlalchemy_uri": "trino://admin@trino.trino.svc.cluster.local:8080/iceberg",
+            },
+        )
         assert r.status_code == 201, r.text
         db = r.json()["id"]
-    r = s.post(f"{u}/api/v1/sqllab/execute/", timeout=120,
-               json={"database_id": db, "sql": "select count(*) c from tpch.tiny.nation", "runAsync": False})
+    r = s.post(
+        f"{u}/api/v1/sqllab/execute/",
+        timeout=120,
+        json={"database_id": db, "sql": "select count(*) c from tpch.tiny.nation", "runAsync": False},
+    )
     assert r.status_code == 200 and r.json()["data"][0]["c"] == 25, r.text
 
 
@@ -102,11 +116,13 @@ def test_medallion_pipeline_faker_demo(sql):
         pytest.skip("pipelines/faker_demo is not present")
     if not _airbyte_connection_exists("faker_demo"):
         pytest.skip("Airbyte connection 'faker_demo' is not registered: run `make ingest-apply` first")
-    need = 4400   # replication pod requests: orchestrator 2Gi + source 1Gi + destination 1Gi (+ slack)
+    need = 4400  # replication pod requests: orchestrator 2Gi + source 1Gi + destination 1Gi (+ slack)
     free = env.free_memory_mib()
     if free < need and env.MODE == "local" and not os.environ.get("SMOKE_FORCE_AIRBYTE"):
-        pytest.skip(f"only {free:.0f} MiB of schedulable memory left, a sync pod needs ~{need} MiB: scale Trino/Superset "
-                    "to 0 (kubectl scale) or set SMOKE_FORCE_AIRBYTE=1")
+        pytest.skip(
+            f"only {free:.0f} MiB of schedulable memory left, a sync pod needs ~{need} MiB: scale Trino/Superset "
+            "to 0 (kubectl scale) or set SMOKE_FORCE_AIRBYTE=1"
+        )
     run_dag("pipeline_faker_demo", timeout=1500)
     assert sql("select count(*) from iceberg.bronze.faker_demo_users")[0][0] == 500
     assert sql("select count(*) from iceberg.silver.users")[0][0] == 500

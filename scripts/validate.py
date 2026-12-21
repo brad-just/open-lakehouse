@@ -10,22 +10,27 @@ Checks (no cluster needed):
   5. no obvious secrets committed
 Exit code != 0 on failure.
 """
+
 import io, json, os, re, sys
 import yaml, jsonschema
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 errors = []
 
+
 def load(path):
     with io.open(os.path.join(ROOT, path), encoding="utf-8") as f:
         return yaml.safe_load(f)
+
 
 def schema(name):
     with io.open(os.path.join(ROOT, "schemas", name), encoding="utf-8") as f:
         return json.load(f)
 
+
 def err(msg):
     errors.append(msg)
+
 
 reg = load("components/registry.yaml")
 try:
@@ -39,12 +44,19 @@ for name, c in comps.items():
     for dep in c.get("needs", []):
         if dep not in comps:
             err("%s needs unknown component %s" % (name, dep))
+
+
 def cyc(n, stack):
     if n in stack:
-        err("dependency cycle: %s" % " -> ".join(stack + [n])); return
+        err("dependency cycle: %s" % " -> ".join(stack + [n]))
+        return
     for d in comps.get(n, {}).get("needs", []):
-        if d in comps: cyc(d, stack + [n])
-for n in comps: cyc(n, [])
+        if d in comps:
+            cyc(d, stack + [n])
+
+
+for n in comps:
+    cyc(n, [])
 
 # 3. component files
 for name, c in comps.items():
@@ -67,7 +79,7 @@ for prof in sorted(os.listdir(os.path.join(ROOT, "profiles"))):
     except jsonschema.ValidationError as e:
         err("%s: %s" % (pf, e.message))
     storage_backends.add(p["storage"]["backend"])
-    for cname in (p.get("components") or {}):
+    for cname in p.get("components") or {}:
         if cname not in comps:
             err("%s overrides unknown component %s" % (pf, cname))
 for b in sorted(storage_backends):
@@ -89,7 +101,8 @@ if os.path.isdir(pdir):
         try:
             jsonschema.validate(spec, schema("pipeline.schema.json"))
         except jsonschema.ValidationError as e:
-            err("%s: %s" % (pf, e.message)); continue
+            err("%s: %s" % (pf, e.message))
+            continue
         if spec["name"] != d:
             err("%s: name %r must equal its directory %r" % (pf, spec["name"], d))
         mdir = os.path.join(ROOT, "dbt", "models", d)
@@ -103,7 +116,9 @@ if os.path.isdir(pdir):
         pipes[d] = spec
 
 # 5. secret smell (cheap; CI also runs gitleaks)
-pat = re.compile(r"(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|password\s*[:=]\s*[\"']?[A-Za-z0-9/+]{16,})", re.I)
+pat = re.compile(
+    r"(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|password\s*[:=]\s*[\"']?[A-Za-z0-9/+]{16,})", re.I
+)
 skip = {".git", ".terraform", "node_modules", ".venv", "__pycache__", ".pytest_cache"}
 for dp, dn, fn in os.walk(ROOT):
     dn[:] = [d for d in dn if d not in skip]
@@ -120,6 +135,10 @@ for dp, dn, fn in os.walk(ROOT):
 
 if errors:
     print("validate: FAILED")
-    for e in errors: print("  - " + e)
+    for e in errors:
+        print("  - " + e)
     sys.exit(1)
-print("validate: ok (%d components, %d pipelines, storage backends checked: %s)" % (len(comps), len(pipes), ", ".join(sorted(storage_backends))))
+print(
+    "validate: ok (%d components, %d pipelines, storage backends checked: %s)"
+    % (len(comps), len(pipes), ", ".join(sorted(storage_backends)))
+)

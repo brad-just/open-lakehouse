@@ -2,6 +2,7 @@
 # Static lint that works without a cluster. Skips tools that are not installed (CI installs all).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+command -v uv >/dev/null && scripts/fmt.sh --check && echo "lint: black/json format ok" || { echo "lint: formatting (or uv missing): run make fmt"; exit 1; }
 for f in scripts/*.sh bench/run.sh; do bash -n "$f"; done
 command -v shellcheck >/dev/null && shellcheck scripts/*.sh bench/run.sh || echo "lint: shellcheck not installed, skipped"
 if command -v helm >/dev/null; then

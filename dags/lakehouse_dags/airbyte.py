@@ -1,4 +1,5 @@
 """Minimal Airbyte public-API client: find a connection by name, run a sync, wait for it."""
+
 import time
 
 from . import config
@@ -14,9 +15,15 @@ def _headers() -> dict:
         return {"Authorization": f"Bearer {env('AIRBYTE_API_TOKEN')}"}
     if env("AIRBYTE_CLIENT_ID") and env("AIRBYTE_CLIENT_SECRET"):
         if _token is None:
-            _token = request("POST", f"{config.AIRBYTE_URL}/api/public/v1/applications/token",
-                             {"client_id": env("AIRBYTE_CLIENT_ID"), "client_secret": env("AIRBYTE_CLIENT_SECRET"),
-                              "grant-type": "client_credentials"})["access_token"]
+            _token = request(
+                "POST",
+                f"{config.AIRBYTE_URL}/api/public/v1/applications/token",
+                {
+                    "client_id": env("AIRBYTE_CLIENT_ID"),
+                    "client_secret": env("AIRBYTE_CLIENT_SECRET"),
+                    "grant-type": "client_credentials",
+                },
+            )["access_token"]
         return {"Authorization": f"Bearer {_token}"}
     return {}
 

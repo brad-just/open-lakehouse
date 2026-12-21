@@ -70,7 +70,7 @@ Results are schema-validated JSON in `bench/results/`. Details and caveats: [doc
 | aws | S3 | RDS | EKS (`terraform/modules/aws`) |
 
 ## Make targets
-Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs run-pipeline dbt quickstart new-component`.
+Run `make help` for the full list: `doctor validate cluster-up cluster-down up diff down status smoke bench bench-report images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs run-pipeline dbt fmt fmt-check quickstart new-component`.
 
 ## Troubleshooting
 - **Pods Pending / `Insufficient memory`, API server timeouts**: the full stack plus a Spark job or Airbyte sync needs a 12 GB VM. On smaller VMs scale Trino and Superset to 0 for those jobs, or use the `ci` profile.

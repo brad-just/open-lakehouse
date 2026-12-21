@@ -1,7 +1,14 @@
 """L0: cluster-level health. Fast, no component specifics."""
+
 from lakehouse_smoke import env
 
-BAD_WAITING = {"CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError", "RunContainerError"}
+BAD_WAITING = {
+    "CrashLoopBackOff",
+    "ImagePullBackOff",
+    "ErrImagePull",
+    "CreateContainerConfigError",
+    "RunContainerError",
+}
 
 
 def test_nodes_ready():
@@ -24,7 +31,7 @@ def test_enabled_component_pods_healthy():
                     continue  # finished/retried Job pods (e.g. Airbyte discover) are not an outage
                 problems.append(f"{ns}/{p.metadata.name}: Failed")
                 continue
-            for cs in (p.status.container_statuses or []):
+            for cs in p.status.container_statuses or []:
                 w = cs.state.waiting
                 if w and w.reason in BAD_WAITING:
                     problems.append(f"{ns}/{p.metadata.name}/{cs.name}: {w.reason}")

@@ -15,6 +15,7 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 |---|---|
 | Check tools | `make doctor` |
 | Static validation (no cluster) | `make validate` — **run before every commit** |
+| Format (Black + JSON, line length 120) | `make fmt` (CI runs `make fmt-check`) |
 | Local cluster + platform | `make cluster-up && make up PROFILE=local` |
 | Preview changes | `make diff PROFILE=<p> [COMPONENT=c]` |
 | Smoke test | `make test PROFILE=<p>` |

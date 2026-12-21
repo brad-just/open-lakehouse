@@ -1,4 +1,5 @@
 """L2: per-component health endpoints and APIs."""
+
 import pytest
 import requests
 
@@ -28,8 +29,9 @@ def test_trino_up_and_catalogs(sql):
 
 @pytest.mark.component("trino")
 def test_trino_has_worker(sql):
-    n = env.wait_for(lambda: sql("select count(*) from system.runtime.nodes where state='active'")[0][0],
-                     what="active Trino nodes")
+    n = env.wait_for(
+        lambda: sql("select count(*) from system.runtime.nodes where state='active'")[0][0], what="active Trino nodes"
+    )
     assert n >= 1
 
 
@@ -52,8 +54,9 @@ def test_airflow_health():
 def test_superset_health_and_login():
     u = env.url("superset", "superset", 8088)
     env.wait_for(lambda: get(f"{u}/health").text.strip() == "OK", what="Superset /health")
-    r = requests.post(f"{u}/api/v1/security/login", timeout=20,
-                      json={"username": "admin", "password": "admin", "provider": "db"})
+    r = requests.post(
+        f"{u}/api/v1/security/login", timeout=20, json={"username": "admin", "password": "admin", "provider": "db"}
+    )
     assert r.status_code == 200 and "access_token" in r.json()
 
 

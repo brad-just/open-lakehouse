@@ -1,0 +1,9 @@
+[project]
+name = "lakehouse-dbt"
+version = "0.0.0"
+description = "dbt runtime image for open-lakehouse (dbt-trino). Dependencies are pinned in uv.lock."
+requires-python = ">=3.12,<3.14"
+dependencies = ["dbt-core==1.12.8", "dbt-trino==1.12.0"]
+
+[tool.uv]
+package = false

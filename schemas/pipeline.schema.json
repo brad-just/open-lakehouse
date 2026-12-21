@@ -2,27 +2,66 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "open-lakehouse pipeline",
   "type": "object",
-  "required": ["name", "source"],
+  "required": [
+    "name",
+    "source"
+  ],
   "additionalProperties": false,
   "properties": {
-    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$", "description": "Also the Airbyte connection name, the bronze table prefix and the DAG id suffix."},
-    "description": {"type": "string"},
-    "schedule": {"type": ["string", "null"], "description": "Airflow cron expression or preset (@daily); null = manual."},
-    "tags": {"type": "array", "items": {"type": "string"}},
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,40}$",
+      "description": "Also the Airbyte connection name, the bronze table prefix and the DAG id suffix."
+    },
+    "description": {
+      "type": "string"
+    },
+    "schedule": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Airflow cron expression or preset (@daily); null = manual."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "source": {
       "type": "object",
-      "required": ["definition_id", "config"],
+      "required": [
+        "definition_id",
+        "config"
+      ],
       "additionalProperties": false,
       "properties": {
-        "definition_id": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
-        "config": {"type": "object"},
-        "secrets": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9_]+$"}}
+        "definition_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        },
+        "config": {
+          "type": "object"
+        },
+        "secrets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]+$"
+          }
+        }
       }
     },
     "dbt": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {"select": {"type": "string", "description": "dbt node selector; default tag:<name>."}}
+      "properties": {
+        "select": {
+          "type": "string",
+          "description": "dbt node selector; default tag:<name>."
+        }
+      }
     }
   }
 }

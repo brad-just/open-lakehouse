@@ -1,4 +1,5 @@
 """L1: the Postgres and storage contracts (docs/contracts.md) hold for every consumer."""
+
 import boto3
 import psycopg
 import pytest
@@ -20,10 +21,14 @@ def test_postgres_contract(comp):
     assert DB_KEYS <= set(s), f"{comp}-db missing keys {DB_KEYS - set(s)}"
     if env.profile()["postgres"]["backend"] != "in-cluster":
         pytest.skip("login check implemented for the in-cluster Postgres only")
+
     def login():
-        host, port = env.endpoint("lakehouse-system", "lakehouse-pg-rw", 5432)   # re-resolved: the forward may have been restarted
-        with psycopg.connect(host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"],
-                             connect_timeout=15) as conn:
+        host, port = env.endpoint(
+            "lakehouse-system", "lakehouse-pg-rw", 5432
+        )  # re-resolved: the forward may have been restarted
+        with psycopg.connect(
+            host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"], connect_timeout=15
+        ) as conn:
             return conn.execute("select 1").fetchone() == (1,)
 
     assert env.wait_for(login, timeout=60, interval=2, what=f"{comp} login to Postgres")
@@ -39,9 +44,14 @@ def test_storage_contract(comp):
 def test_s3_roundtrip(run_id):
     s = env.secret(env.namespace("nessie"), "lakehouse-storage")
     h, p = env.endpoint("seaweedfs", "seaweedfs-all-in-one", 8333)
-    c = boto3.client("s3", endpoint_url=f"http://{h}:{p}", aws_access_key_id=s["access-key"],
-                     aws_secret_access_key=s["secret-key"], region_name="us-east-1",
-                     config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 2}))
+    c = boto3.client(
+        "s3",
+        endpoint_url=f"http://{h}:{p}",
+        aws_access_key_id=s["access-key"],
+        aws_secret_access_key=s["secret-key"],
+        region_name="us-east-1",
+        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 2}),
+    )
     key = f"smoke/{run_id}.txt"
     c.put_object(Bucket=s["bucket"], Key=key, Body=b"hello")
     assert c.get_object(Bucket=s["bucket"], Key=key)["Body"].read() == b"hello"
