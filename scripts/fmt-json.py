@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Format tracked JSON files with 2-space indent (stdlib only). `--check` reports files that would change."""
+
 import json
 import subprocess
 import sys
