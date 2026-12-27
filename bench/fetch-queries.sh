@@ -17,4 +17,4 @@ for i in $(seq -w 1 99); do
   done
 done
 curl -fsSL "$RAW/ClickHouse/ClickBench/$CLICKBENCH_REF/trino/queries.sql" -o "$OUT/clickbench/queries.sql"  # Trino-dialect variant
-echo "fetched: tpch=$(ls "$OUT/tpch" | wc -l) tpcds=$(ls "$OUT/tpcds" | wc -l) clickbench=$(wc -l < "$OUT/clickbench/queries.sql") lines"
+echo "fetched: tpch=$(find "$OUT/tpch" -type f | wc -l) tpcds=$(find "$OUT/tpcds" -type f | wc -l) clickbench=$(wc -l < "$OUT/clickbench/queries.sql") lines"
