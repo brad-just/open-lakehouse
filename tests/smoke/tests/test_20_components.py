@@ -3,6 +3,7 @@
 import pytest
 import requests
 from lakehouse_smoke import env
+from lakehouse_smoke.polaris import CatalogSession
 
 
 def get(url, **kw):
@@ -11,21 +12,26 @@ def get(url, **kw):
     return r
 
 
-@pytest.mark.component("nessie")
-def test_nessie_iceberg_rest():
-    u = env.url("nessie", "nessie", 19120)
-    cfg = env.wait_for(lambda: get(f"{u}/iceberg/v1/config").json(), what="Nessie Iceberg REST config")
-    assert "defaults" in cfg and "overrides" in cfg
+@pytest.mark.component("polaris")
+def test_polaris_catalog_config():
+    """The catalog answers its Iceberg REST config for the platform's catalog, authenticated as admin."""
+    session = env.wait_for(lambda: CatalogSession.open("admin"), what="Polaris token for the admin principal")
+    config = requests.get(
+        f"{session.base_url}/v1/config",
+        params={"warehouse": "lakehouse"},
+        headers={"Authorization": f"Bearer {session.token}"},
+        timeout=20,
+    )
+    config.raise_for_status()
+    assert "defaults" in config.json() and "overrides" in config.json()
 
 
-@pytest.mark.component("nessie")
-def test_nessie_catalog_is_persistent():
+@pytest.mark.component("polaris")
+def test_polaris_catalog_is_persistent():
     """The catalog must live in PostgreSQL: an in-memory store silently loses every table on a pod restart."""
-    cm = env.core().read_namespaced_config_map("nessie", env.namespace("nessie"))
+    cm = env.core().read_namespaced_config_map("polaris", env.namespace("polaris"))
     props = "\n".join((cm.data or {}).values())
-    assert (
-        "nessie.version.store.type=JDBC2" in props
-    ), "Nessie is not using the JDBC2 version store (see components/nessie)"
+    assert "polaris.persistence.type=relational-jdbc" in props, "Polaris is not using the relational-jdbc store"
 
 
 @pytest.mark.component("trino")

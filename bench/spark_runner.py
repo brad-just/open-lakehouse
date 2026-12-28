@@ -163,7 +163,11 @@ def main(argv: list[str]) -> int:
 
     suite, sf, profile = argv
     schema = target_schema(suite, sf)
-    spark = SparkSession.builder.appName(f"bench-{suite}").getOrCreate()
+    builder = SparkSession.builder.appName(f"bench-{suite}")
+    # The catalog's OAuth credential comes from the environment so it never appears in the SparkApplication spec.
+    builder = builder.config("spark.sql.catalog.lakehouse.credential", os.environ["CATALOG_CREDENTIAL"])
+    builder = builder.config("spark.sql.catalog.lakehouse.scope", os.environ["CATALOG_SCOPE"])
+    spark = builder.getOrCreate()
     spark.sql(f"USE lakehouse.{schema}")
     run = SparkBenchRun(
         spark,

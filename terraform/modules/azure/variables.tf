@@ -54,5 +54,5 @@ variable "aks_node_vm_size" {
 variable "databases" {
   description = "Databases to create, one per component (names from registry `uses: [postgres]`, with - replaced by _ and _db appended)"
   type        = list(string)
-  default     = ["nessie_db", "airbyte_db", "airflow_db", "superset_db"]
+  default     = ["polaris_db", "airbyte_db", "airflow_db", "superset_db"]
 }

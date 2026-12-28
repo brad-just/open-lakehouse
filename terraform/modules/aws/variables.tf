@@ -38,7 +38,7 @@ variable "postgres_instance_class" {
 variable "databases" {
   description = "Databases required by components; create them post-apply (see docs/backends.md) — RDS cannot create extra DBs via the AWS API"
   type        = list(string)
-  default     = ["nessie_db", "airbyte_db", "airflow_db", "superset_db"]
+  default     = ["polaris_db", "airbyte_db", "airflow_db", "superset_db"]
 }
 
 variable "node_instance_types" {

@@ -1,7 +1,7 @@
 """Platform smoke DAG, delivered by git-sync like every DAG in dags/.
 
 Runs on the KubernetesExecutor (each task is its own pod) and exercises in-cluster connectivity from Airflow to
-Trino and Nessie.
+Trino and the Polaris catalog.
 """
 
 from datetime import datetime
@@ -11,7 +11,7 @@ import requests
 from airflow.sdk import dag, task
 
 TRINO = "http://trino.trino.svc.cluster.local:8080"
-NESSIE = "http://nessie.nessie.svc.cluster.local:19120"
+POLARIS_HEALTH = "http://polaris-mgmt.polaris.svc.cluster.local:8182/q/health/ready"
 
 
 def _get(url: str) -> dict[str, Any]:
@@ -24,7 +24,7 @@ def _get(url: str) -> dict[str, Any]:
 
 @dag(dag_id="lakehouse_smoke", schedule=None, start_date=datetime(2024, 1, 1), catchup=False, tags=["smoke"])
 def lakehouse_smoke() -> None:
-    """Check that Trino and Nessie answer from inside the cluster."""
+    """Check that Trino and Polaris answer from inside the cluster."""
 
     @task
     def trino_info() -> str:
@@ -34,17 +34,18 @@ def lakehouse_smoke() -> None:
         return str(info["nodeVersion"]["version"])
 
     @task
-    def nessie_config() -> str | None:
-        """Return Nessie's default branch."""
-        branch = _get(f"{NESSIE}/api/v2/config").get("defaultBranch")
-        return None if branch is None else str(branch)
+    def polaris_status() -> str:
+        """Return Polaris's readiness status, failing unless it is ready."""
+        status = str(_get(POLARIS_HEALTH).get("status"))
+        assert status == "UP", status
+        return status
 
     @task
-    def report(trino_version: str, branch: str | None) -> None:
+    def report(trino_version: str, polaris: str) -> None:
         """Print what was found."""
-        print(f"trino={trino_version} nessie default branch={branch}")
+        print(f"trino={trino_version} polaris={polaris}")
 
-    report(trino_info(), nessie_config())
+    report(trino_info(), polaris_status())
 
 
 lakehouse_smoke()

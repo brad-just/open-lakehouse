@@ -1,0 +1,6 @@
+# TODO: not verified against a real AWS account. Polaris vends scoped credentials by assuming this role.
+storage:
+  type: S3
+  baseLocation: s3://{{ .Values.storage.bucket }}/warehouse
+  roleArn: {{ .Values.identity.roleArn | quote }}
+  region: {{ .Values.storage.region | quote }}

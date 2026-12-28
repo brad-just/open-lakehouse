@@ -13,6 +13,31 @@ def consumers(kind):
     return [c for c, v in env.registry().items() if kind in v.uses and env.enabled(c)]
 
 
+CATALOG_KEYS = {
+    "uri",
+    "oauth2-server-uri",
+    "warehouse",
+    "access-level",
+    "client-id",
+    "client-secret",
+    "credential",
+    "scope",
+}
+
+
+def catalog_consumers():
+    return [c for c, v in env.registry().items() if v.catalog and env.enabled(c)]
+
+
+@pytest.mark.parametrize("comp", catalog_consumers() or [pytest.param("none", marks=pytest.mark.skip)])
+def test_catalog_contract(comp):
+    """Every component that declares a catalog access level gets Secret lakehouse-catalog for exactly that level."""
+    s = env.wait_for(lambda: env.secret(env.namespace(comp), "lakehouse-catalog"), what="lakehouse-catalog")
+    assert set(s) >= CATALOG_KEYS, f"lakehouse-catalog missing keys {CATALOG_KEYS - set(s)}"
+    assert s["access-level"] == env.registry()[comp].catalog
+    assert s["scope"] == f"PRINCIPAL_ROLE:lakehouse-{s['access-level']}"
+
+
 @pytest.mark.parametrize("comp", consumers("postgres") or [pytest.param("none", marks=pytest.mark.skip)])
 def test_postgres_contract(comp):
     ns = env.namespace(comp)
@@ -41,7 +66,7 @@ def test_storage_contract(comp):
 
 @pytest.mark.component("seaweedfs")
 def test_s3_roundtrip(run_id):
-    s = env.secret(env.namespace("nessie"), "lakehouse-storage")
+    s = env.secret(env.namespace("polaris"), "lakehouse-storage")
     h, p = env.endpoint("seaweedfs", "seaweedfs-all-in-one", 8333)
     c = boto3.client(
         "s3",

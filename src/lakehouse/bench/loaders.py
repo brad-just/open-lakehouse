@@ -53,7 +53,7 @@ class TrinoConnectorLoader(DataLoader):
 
 
 class ClickBenchLoader(DataLoader):
-    """Load the public ClickBench parquet partitions into one Iceberg table through the REST catalog (Nessie)."""
+    """Load the public ClickBench parquet partitions into one Iceberg table through the REST catalog (Polaris)."""
 
     _TIME_COLUMNS = ("EventTime", "ClientEventTime", "LocalEventTime")
 
@@ -66,8 +66,10 @@ class ClickBenchLoader(DataLoader):
         self._settings = settings
 
     def _catalog_properties(self) -> dict[str, str]:
-        props = {"type": "rest", "uri": self._settings.iceberg_rest_uri}
         s = self._settings
+        props = {"type": "rest", "uri": s.iceberg_rest_uri, "warehouse": s.catalog_warehouse}
+        if s.catalog_credential and s.catalog_scope:
+            props |= {"credential": s.catalog_credential.get_secret_value(), "scope": s.catalog_scope}
         if s.storage_backend == "seaweedfs" and s.s3_endpoint and s.s3_access_key and s.s3_secret_key:
             props |= {
                 "s3.endpoint": s.s3_endpoint,

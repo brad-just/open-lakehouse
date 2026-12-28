@@ -9,7 +9,7 @@
     make load-file FILE=data.csv TABLE=sales.orders   -> iceberg.sales.orders
     make load-file FILE=a.parquet MODE=replace        -> drop and recreate
 
-The file is parsed locally (schema inferred by Arrow), then written through the Nessie Iceberg REST catalog straight
+The file is parsed locally (schema inferred by Arrow), then written through the Polaris Iceberg REST catalog straight
 into the object store, so Trino, Spark and Superset see it immediately. Works with the in-cluster SeaweedFS backend
 (static credentials from the `lakehouse-storage` Secret); for cloud backends load via Trino/Spark/Airbyte instead.
 """
@@ -245,7 +245,7 @@ class PortForward:
 
 
 class IcebergLoader:
-    """Writes Arrow tables to Iceberg through the in-cluster Nessie REST catalog and SeaweedFS."""
+    """Writes Arrow tables to Iceberg through the in-cluster Polaris REST catalog and SeaweedFS."""
 
     def __init__(self, kubectl: Kubectl) -> None:
         """Create the loader.
@@ -258,12 +258,12 @@ class IcebergLoader:
     def _credentials(self) -> tuple[str, str]:
         try:
             return (
-                self._kubectl.secret("nessie", "lakehouse-storage", "access-key"),
-                self._kubectl.secret("nessie", "lakehouse-storage", "secret-key"),
+                self._kubectl.secret("polaris", "lakehouse-storage", "access-key"),
+                self._kubectl.secret("polaris", "lakehouse-storage", "secret-key"),
             )
         except LoadError:
             raise LoadError(
-                "no in-cluster object store credentials found (Secret nessie/lakehouse-storage). "
+                "no in-cluster object store credentials found (Secret polaris/lakehouse-storage). "
                 "This helper supports the in-cluster SeaweedFS backend; "
                 "on cloud backends load via Trino, Spark or Airbyte."
             ) from None
@@ -284,8 +284,13 @@ class IcebergLoader:
         data = data.rename_columns([clean(c) for c in data.column_names])
         print(f"read {data.num_rows} rows, {data.num_columns} columns from {request.path.name} ({request.fmt})")
         key, secret = self._credentials()
+        # The admin access level: this helper creates namespaces and tables.
+        catalog_credential = (
+            f"{self._kubectl.secret('polaris', 'polaris-principals', 'admin-client-id')}:"
+            f"{self._kubectl.secret('polaris', 'polaris-principals', 'admin-client-secret')}"
+        )
         with (
-            PortForward("nessie", "nessie", 19120) as nessie,
+            PortForward("polaris", "polaris", 8181) as polaris,
             PortForward("seaweedfs", "seaweedfs-all-in-one", 8333) as s3,
         ):
             io_props = {
@@ -296,7 +301,15 @@ class IcebergLoader:
                 "s3.region": "us-east-1",
             }
             catalog = load_catalog(
-                "lakehouse", **{"type": "rest", "uri": f"http://127.0.0.1:{nessie.local_port}/iceberg/", **io_props}
+                "lakehouse",
+                **{
+                    "type": "rest",
+                    "uri": f"http://127.0.0.1:{polaris.local_port}/api/catalog",
+                    "warehouse": "lakehouse",
+                    "credential": catalog_credential,
+                    "scope": "PRINCIPAL_ROLE:lakehouse-admin",
+                    **io_props,
+                },
             )
             catalog.create_namespace_if_not_exists(request.schema)
             ident = request.identifier
@@ -310,7 +323,7 @@ class IcebergLoader:
                     raise LoadError(f"iceberg.{ident} already exists: use MODE=append or MODE=replace") from None
                 table = catalog.load_table(ident)
                 data = data.cast(table.schema().as_arrow())
-            # Nessie vends its in-cluster S3 endpoint and it overrides ours; point the table's FileIO at the forward.
+            # The catalog hands out its in-cluster S3 endpoint, which overrides ours: point the FileIO at the forward.
             table.io = load_file_io(io_props, table.metadata_location)
             table.append(data)
         return int(data.num_rows)

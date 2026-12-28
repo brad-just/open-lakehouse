@@ -1,0 +1,5 @@
+# TODO: not verified against a real Azure subscription.
+storage:
+  type: AZURE
+  baseLocation: abfss://{{ .Values.storage.bucket }}@{{ .Values.storage.account }}.dfs.core.windows.net/warehouse
+  tenantId: {{ .Values.secrets.tenantId | quote }}

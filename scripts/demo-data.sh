@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Load demo data into the Iceberg catalog (Trino -> Nessie -> object store) and register Trino in Superset.
+# Load demo data into the Iceberg catalog (Trino -> Polaris -> object store) and register Trino in Superset.
 #   scripts/demo-data.sh [tiny|sf1]     default: tiny (~1.5M rows total). sf1 is ~8.7M rows in lineitem alone.
 # Creates iceberg.demo.{customer,orders,lineitem,part,supplier,nation,region} from the TPC-H generator
 # plus a view iceberg.demo.revenue_by_nation. Safe to re-run (drops and recreates the tables).

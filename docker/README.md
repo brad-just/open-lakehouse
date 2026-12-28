@@ -1,7 +1,7 @@
 # Images
 | Image | Purpose | Build |
 |---|---|---|
-| `spark` | Spark + Iceberg + Nessie + S3A + ABFS JARs, runs under spark-operator | `docker build -f docker/spark/Dockerfile .` |
+| `spark` | Spark + Iceberg + S3A + ABFS JARs, runs under spark-operator | `docker build -f docker/spark/Dockerfile .` |
 | `superset` | Superset + psycopg2 | `docker build docker/superset` |
 | `bench` | Benchmark runner (Trino engine) + upstream queries | `docker build -f docker/bench/Dockerfile .` |
 

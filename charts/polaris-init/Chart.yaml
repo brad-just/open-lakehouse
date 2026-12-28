@@ -1,0 +1,6 @@
+apiVersion: v2
+name: polaris-init
+description: One-shot Job that bootstraps the Polaris realm, then creates the catalog, access levels, credentials and namespaces
+type: application
+version: 0.1.0
+appVersion: "1.10.0"

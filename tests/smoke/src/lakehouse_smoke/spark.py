@@ -12,10 +12,16 @@ from lakehouse_smoke import env
 NS = "lakehouse-bench"  # the namespace the platform chart prepares for jobs (storage secret + spark-operator watch)
 
 SCRIPT = """
+import os
 import sys
 from pyspark.sql import SparkSession
 ns = sys.argv[1]
-s = SparkSession.builder.appName("smoke").getOrCreate()
+s = (
+    SparkSession.builder.appName("smoke")
+    .config("spark.sql.catalog.lakehouse.credential", os.environ["CATALOG_CREDENTIAL"])
+    .config("spark.sql.catalog.lakehouse.scope", os.environ["CATALOG_SCOPE"])
+    .getOrCreate()
+)
 s.sql(f"CREATE NAMESPACE IF NOT EXISTS lakehouse.{ns}")
 s.sql(f"CREATE TABLE lakehouse.{ns}.t (id int, v string) USING iceberg")
 s.sql(f"INSERT INTO lakehouse.{ns}.t VALUES (1,'a'),(2,'b'),(3,'c')")
@@ -38,20 +44,23 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 420) -> None:
     name = f"smoke-{run_id}"
     cm = client.V1ConfigMap(metadata=client.V1ObjectMeta(name=name), data={"smoke.py": SCRIPT})
     env.core().create_namespaced_config_map(NS, cm)
-    secret_env = {}
+    refs = {
+        "CATALOG_CREDENTIAL": {"name": "lakehouse-catalog", "key": "credential"},
+        "CATALOG_SCOPE": {"name": "lakehouse-catalog", "key": "scope"},
+    }
     if env.profile().storage.backend == "seaweedfs":
-        secret_env = {
-            "envSecretKeyRefs": {
-                "AWS_ACCESS_KEY_ID": {"name": "lakehouse-storage", "key": "access-key"},
-                "AWS_SECRET_ACCESS_KEY": {"name": "lakehouse-storage", "key": "secret-key"},
-            }
+        refs |= {
+            "AWS_ACCESS_KEY_ID": {"name": "lakehouse-storage", "key": "access-key"},
+            "AWS_SECRET_ACCESS_KEY": {"name": "lakehouse-storage", "key": "secret-key"},
         }
+    secret_env = {"envSecretKeyRefs": refs}
     mount = {"volumeMounts": [{"name": "script", "mountPath": "/opt/smoke"}]}
     conf = {
         "spark.sql.extensions": "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
         "spark.sql.catalog.lakehouse": "org.apache.iceberg.spark.SparkCatalog",
         "spark.sql.catalog.lakehouse.type": "rest",
-        "spark.sql.catalog.lakehouse.uri": "http://nessie.nessie.svc.cluster.local:19120/iceberg/",
+        "spark.sql.catalog.lakehouse.uri": "http://polaris.polaris.svc.cluster.local:8181/api/catalog",
+        "spark.sql.catalog.lakehouse.warehouse": "lakehouse",
         **_storage_conf(),
     }
     app = {

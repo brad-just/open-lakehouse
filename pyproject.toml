@@ -13,6 +13,7 @@ bench = ["trino==0.333.0", "pyiceberg[pyarrow,s3fs,adlfs]==0.9.1"]
 [project.scripts]
 lakehouse-bench = "lakehouse.bench.cli:run_main"
 lakehouse-bench-report = "lakehouse.bench.cli:report_main"
+lakehouse-polaris-init = "lakehouse.polaris.cli:main"
 
 [dependency-groups]
 dev = ["black==26.12.0", "ruff>=0.8", "mypy>=1.13", "pytest>=8", "types-requests", "types-PyYAML", "pre-commit==4.0.1"]

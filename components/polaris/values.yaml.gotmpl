@@ -1,0 +1,23 @@
+# Chart: apache polaris (1.10.0). Backend-neutral; object-store credentials live in backends/storage/*/polaris.yaml.gotmpl.
+# Catalog state is kept in PostgreSQL (database polaris_db), never in memory.
+persistence:
+  type: relational-jdbc
+  relationalJdbc:
+    additionalProperties:
+      currentSchema: public      # the chart default (POLARIS_SCHEMA) would have to be created by hand first
+    secret:
+      name: polaris-db           # emitted by the platform chart
+      username: username
+      password: password
+      jdbcUrl: jdbc-url
+authentication:
+  type: internal
+  tokenBroker:
+    type: symmetric-key
+    secret:
+      name: polaris-token-broker  # emitted by the platform chart, so tokens survive pod restarts
+      symmetricKey:
+        secretKey: symmetric.key
+realmContext:
+  realms: [POLARIS]
+terminationGracePeriodSeconds: 15

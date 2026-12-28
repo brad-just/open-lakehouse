@@ -16,7 +16,10 @@ class BenchSettings(BaseModel):
         trino_port: Trino coordinator port.
         queries_dir: Directory with the fetched benchmark queries.
         suites_dir: Directory with the suite definitions.
-        iceberg_rest_uri: Iceberg REST catalog (Nessie) used by the ClickBench loader.
+        iceberg_rest_uri: Iceberg REST catalog (Polaris) used by the ClickBench loader.
+        catalog_warehouse: Catalog name Polaris knows the warehouse by.
+        catalog_credential: OAuth ``client_id:client_secret`` for the catalog (Secret ``lakehouse-catalog``).
+        catalog_scope: OAuth scope, ``PRINCIPAL_ROLE:<role>``.
         storage_backend: Recorded in the result; ``seaweedfs`` also enables static S3 keys.
         postgres_backend: Recorded in the result.
         trino_workers: Recorded in the result.
@@ -31,7 +34,10 @@ class BenchSettings(BaseModel):
     trino_port: int = 8080
     queries_dir: Path = Path("/opt/queries")
     suites_dir: Path = Path("/opt/suites")
-    iceberg_rest_uri: str = "http://nessie.nessie.svc.cluster.local:19120/iceberg/"
+    iceberg_rest_uri: str = "http://polaris.polaris.svc.cluster.local:8181/api/catalog"
+    catalog_warehouse: str = "lakehouse"
+    catalog_credential: SecretStr | None = None
+    catalog_scope: str | None = None
     storage_backend: str = "unknown"
     postgres_backend: str = "unknown"
     trino_workers: int = 0
@@ -56,6 +62,9 @@ class BenchSettings(BaseModel):
             "queries_dir": "BENCH_QUERIES_DIR",
             "suites_dir": "BENCH_SUITES_DIR",
             "iceberg_rest_uri": "ICEBERG_REST_URI",
+            "catalog_warehouse": "CATALOG_WAREHOUSE",
+            "catalog_credential": "CATALOG_CREDENTIAL",
+            "catalog_scope": "CATALOG_SCOPE",
             "storage_backend": "BENCH_STORAGE_BACKEND",
             "postgres_backend": "BENCH_POSTGRES_BACKEND",
             "trino_workers": "BENCH_TRINO_WORKERS",

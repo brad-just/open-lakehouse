@@ -19,6 +19,11 @@ secrets:
   keyVaultUrl: ""
   tenantId: ""
   region: ""
-# Components that consume contracts; generated from components/registry.yaml `uses:`.
+# Iceberg catalog (Apache Polaris) contract.
+catalog:
+  namespace: polaris
+  service: http://polaris.polaris.svc.cluster.local:8181
+  name: lakehouse
+# Components that consume contracts; generated from components/registry.yaml `uses:` and `catalog:`.
 consumers: []
-# - {name: nessie, namespace: nessie, postgres: true, storage: true}
+# - {name: trino, namespace: trino, postgres: false, storage: true, catalog: admin}

@@ -1,0 +1,70 @@
+{{- /* Iceberg catalog (Apache Polaris) contract.
+       Every access level (admin | ingest | read) gets a service principal whose OAuth credentials are generated HERE and
+       kept stable across upgrades, then pinned inside Polaris by the polaris-init Job. Consumers declare the level they
+       need (`catalog:` in the registry) and receive Secret `lakehouse-catalog` in their own namespace.
+       TODO: source these from the cloud secret store on cloud profiles so they survive cluster rebuilds. */}}
+{{- if .Values.catalog.namespace }}
+{{- $ns := .Values.catalog.namespace }}
+{{- $levels := list "admin" "ingest" "read" }}
+{{- /* Generate each level's secret ONCE: a second include on first install would yield a different random value. */}}
+{{- $secrets := dict }}
+{{- range $levels }}
+{{- $_ := set $secrets . (include "lakehouse.stableSecret" (dict "ns" $ns "secret" "polaris-principals" "key" (printf "%s-client-secret" .))) }}
+{{- end }}
+{{- $rootSecret := include "lakehouse.stableSecret" (dict "ns" $ns "secret" "polaris-root" "key" "client-secret") }}
+---
+# Root credentials of the Polaris realm: used once by the bootstrap and by the init Job. Nothing else should use them.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: polaris-root
+  namespace: {{ $ns }}
+stringData:
+  client-id: root
+  client-secret: {{ $rootSecret | quote }}
+---
+# Key Polaris signs its access tokens with (symmetric token broker): stable, so tokens survive pod restarts.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: polaris-token-broker
+  namespace: {{ $ns }}
+stringData:
+  symmetric.key: {{ include "lakehouse.stableSecret" (dict "ns" $ns "secret" "polaris-token-broker" "key" "symmetric.key") | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: polaris-principals
+  namespace: {{ $ns }}
+stringData:
+{{- range $levels }}
+  {{ . }}-client-id: {{ printf "lakehouse-%s" . | quote }}
+  {{ . }}-client-secret: {{ index $secrets . | quote }}
+{{- end }}
+{{- $seen := dict }}
+{{- range .Values.consumers }}
+{{- if and .catalog (not (hasKey $seen .namespace)) }}
+{{- $_ := set $seen .namespace true }}
+{{- $level := .catalog }}
+{{- $id := printf "lakehouse-%s" $level }}
+{{- $secret := index $secrets $level }}
+---
+# Contract: Secret lakehouse-catalog in the component's namespace.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lakehouse-catalog
+  namespace: {{ .namespace }}
+stringData:
+  uri: {{ printf "%s/api/catalog" $.Values.catalog.service | quote }}
+  oauth2-server-uri: {{ printf "%s/api/catalog/v1/oauth/tokens" $.Values.catalog.service | quote }}
+  warehouse: {{ $.Values.catalog.name | quote }}
+  access-level: {{ $level | quote }}
+  client-id: {{ $id | quote }}
+  client-secret: {{ $secret | quote }}
+  credential: {{ printf "%s:%s" $id $secret | quote }}
+  scope: {{ printf "PRINCIPAL_ROLE:lakehouse-%s" $level | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

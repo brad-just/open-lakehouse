@@ -6,6 +6,7 @@ import pytest
 import requests
 from lakehouse_smoke import env
 from lakehouse_smoke.airflow import run_dag
+from lakehouse_smoke.polaris import CatalogSession
 from lakehouse_smoke.spark import run_spark_smoke
 
 
@@ -22,12 +23,11 @@ def schema(sql, run_id):
 @pytest.mark.component("trino")
 @pytest.mark.flow
 def test_trino_iceberg_roundtrip(sql, schema):
-    """Trino -> Nessie (catalog) -> SeaweedFS/object store (data) -> Postgres (Nessie versions)."""
+    """Trino -> Polaris (catalog) -> SeaweedFS/object store (data) -> Postgres (catalog state)."""
     sql(f"create table iceberg.{schema}.t as select * from tpch.tiny.nation")
     assert sql(f"select count(*) from iceberg.{schema}.t")[0][0] == 25
     sql(f"insert into iceberg.{schema}.t select * from tpch.tiny.nation")
     assert sql(f"select count(*) from iceberg.{schema}.t")[0][0] == 50
-    # NB: Nessie's Iceberg REST service reports a single snapshot after CTAS + INSERT (observed); not asserted here.
     assert sql(f'select count(*) from iceberg.{schema}."t$files"')[0][0] >= 1
 
 
@@ -36,7 +36,7 @@ def test_trino_iceberg_roundtrip(sql, schema):
 @pytest.mark.flow
 @pytest.mark.slow
 def test_spark_writes_trino_reads(sql, run_id):
-    """Spark (operator-launched) writes an Iceberg table through Nessie; Trino reads it back."""
+    """Spark (operator-launched) writes an Iceberg table through Polaris; Trino reads it back."""
     ns = f"smoke_spark_{run_id}"
     try:
         run_spark_smoke(run_id, ns)
@@ -51,11 +51,29 @@ def _schema_exists(sql, name):
     return any(r[0] == name for r in sql("show schemas from iceberg"))
 
 
+@pytest.mark.component("polaris")
+@pytest.mark.flow
+def test_catalog_access_levels_are_enforced(run_id):
+    """Fine-grained access control: read cannot write, ingest is confined to bronze, admin manages content."""
+    admin, ingest, read = (CatalogSession.open(level) for level in ("admin", "ingest", "read"))
+    name = f"smoke_{run_id}"
+    try:
+        assert read.request("GET", "/namespaces").status_code == 200
+        assert read.request("POST", "/namespaces", {"namespace": [name]}).status_code == 403
+        assert ingest.create_table("bronze", f"t_{run_id}").status_code == 200
+        assert ingest.create_table("silver", f"t_{run_id}").status_code == 403
+        assert read.create_table("bronze", f"u_{run_id}").status_code == 403
+        assert admin.request("POST", "/namespaces", {"namespace": [name]}).status_code == 200
+    finally:
+        admin.request("DELETE", f"/namespaces/bronze/tables/t_{run_id}?purgeRequested=true")
+        admin.request("DELETE", f"/namespaces/{name}")
+
+
 @pytest.mark.component("airflow")
 @pytest.mark.flow
 @pytest.mark.slow
 def test_airflow_dag_run():
-    """git-sync -> scheduler -> KubernetesExecutor task pods -> in-cluster Trino/Nessie."""
+    """git-sync -> scheduler -> KubernetesExecutor task pods -> in-cluster Trino/Polaris."""
     run_dag("lakehouse_smoke")
 
 
