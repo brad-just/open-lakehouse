@@ -1,16 +1,20 @@
 # Next steps: testing and debugging
 
-_Updated 2026-12-18 after the second bring-up session._
+_Updated 2026-12-27 after the Polaris swap._
+
+## Start here
+1. Review and merge [PR #4](https://github.com/brad-just/open-lakehouse/pull/4) (Nessie to Apache Polaris).
+2. After the merge, redeploy Airflow so it reads DAGs from `main` again (the running release still tracks the PR branch `feat/polaris-catalog`, which the merge may delete):
+   `helmfile -e local -l component=airflow apply`
+3. Run `make smoke` in groups on the small VM (flows separately; see Resume below).
 
 ## Where things stand
 
 | Area | State |
 |---|---|
-| `local` profile on kind (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset) | Deployed; `make smoke` passes 24 checks (1 skipped: observability is disabled) on a **12 GB** Colima VM |
-| Airbyte | Works locally: `minio` storage type pointed at SeaweedFS plus a no-op stub image. Faker to Postgres sync verified, logs/state land in the object store |
-| Superset | `trino` driver added to the image; Trino registered and queried through SQL Lab |
-| Airflow | `lakehouse_smoke` DAG (shipped as a ConfigMap) runs on the KubernetesExecutor |
-| Benchmarks | Trino: TPC-H, TPC-DS SF1, ClickBench, Iceberg write, concurrency all pass. Spark: TPC-H, TPC-DS SF1, ClickBench all pass (see [benchmarks.md](benchmarks.md)) |
+| `local` profile on kind | Polaris catalog deployed. Smoke tests pass in groups; `pipeline_faker_demo` passes; all 8 benchmark runs complete with no failed queries |
+| Catalog data | Recreated, not migrated. The old `nessie_db`, its role, orphaned warehouse files and stale images were removed; an empty `nessie` namespace remains |
+| CI | `validate`, `secrets-scan`, `hadolint` and the `e2e` kind job pass on PR #4 |
 | Azure / AWS profiles and Terraform | Render and `terraform validate` only. Never applied |
 | Branch protection on `main` | On: PR required, checks `validate`, `secrets-scan`, `hadolint` |
 
@@ -21,9 +25,11 @@ docker start lakehouse-control-plane         # kind node; pods recover on their 
 kubectl config use-context kind-lakehouse
 make smoke
 ```
+This VM cannot run everything at once: scale idle components to 0 before benchmarks or heavy flows.
 If the node will not come back: `make quickstart` (data is lost; re-run the Trino benchmarks to reload tables).
 
 ## Open items
+0. **Polaris follow-ups**: push the `polaris-init` image to a registry and override `image` for cloud profiles (they cannot deploy without it); verify the S3/ADLS catalog storage settings; re-run the benchmarks with the same components scaled down on both catalogs if a like-for-like comparison is wanted.
 1. **Cloud profiles**: `terraform plan`/apply in a scratch Azure and AWS account, then deploy. Expect chart-key fixes (ADLS auth in Trino/Polaris/Spark, Airbyte on Azure/S3 storage types, Airflow remote logging). Cloud smoke checks (ExternalSecrets, workload identity) are not written yet.
 2. **Smoke suite**: add an in-cluster Job mode (`SMOKE_MODE=incluster` is wired in `env.py` but there is no image or Job manifest), a Spark headroom skip like the Airbyte one, and observability checks once that component is enabled somewhere.
 3. **Airflow DAG delivery**: replace the per-file ConfigMap mounts with git-sync.
