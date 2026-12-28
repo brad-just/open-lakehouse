@@ -41,6 +41,11 @@ class FakePolaris(PolarisTransport):
                 return HttpResponse(401)
             return HttpResponse(200, {"access_token": "t"})
         self.calls.append((method, url.split("//", 1)[1].split("/", 1)[1], json))
+        # Like the real server, refuse a grant on a namespace that has not been created.
+        if url.endswith("/grants") and json["grant"].get("namespace"):
+            created = {c[2]["namespace"][0] for c in self.calls if c[0] == "POST" and c[1].endswith("/namespaces")}
+            if json["grant"]["namespace"][0] not in created:
+                return HttpResponse(404)
         key = (method, url)
         if method == "POST" and key in self._seen and not url.endswith("/reset"):
             return HttpResponse(409)

@@ -80,9 +80,12 @@ class CatalogInitializer:
         self._wait_until_ready(root)
         name = self._settings.catalog_name
         log.info("catalog %s: %s", name, "created" if root.create_catalog(name, self._settings.storage) else "exists")
-        for level in AccessLevel:
-            self._configure_level(root, level)
+        # Order matters: the admin level creates the namespaces, and Polaris rejects grants on a missing namespace.
+        self._configure_level(root, AccessLevel.ADMIN)
         self._create_namespaces()
+        for level in AccessLevel:
+            if level is not AccessLevel.ADMIN:
+                self._configure_level(root, level)
 
     def _wait_until_ready(self, root: PolarisClient) -> None:
         """Poll until the root principal can authenticate (Polaris is up and bootstrapped)."""

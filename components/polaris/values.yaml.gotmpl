@@ -21,3 +21,11 @@ authentication:
 realmContext:
   realms: [POLARIS]
 terminationGracePeriodSeconds: 15
+# The JVM needs a while to start on a loaded node; the chart has no startupProbe, so give liveness room
+# instead of letting the kubelet kill it mid-start.
+livenessProbe:
+  initialDelaySeconds: 60
+  failureThreshold: 12
+readinessProbe:
+  initialDelaySeconds: 20
+  failureThreshold: 12
