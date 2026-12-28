@@ -308,6 +308,8 @@ class IcebergLoader:
                     "warehouse": "lakehouse",
                     "credential": catalog_credential,
                     "scope": "PRINCIPAL_ROLE:lakehouse-admin",
+                    # No vended credentials without STS; this client uses the keys below.
+                    "header.X-Iceberg-Access-Delegation": "",
                     **io_props,
                 },
             )
