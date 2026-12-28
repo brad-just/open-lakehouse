@@ -1,4 +1,8 @@
+import importlib.util
+import sys
 from pathlib import Path
+
+import pytest
 
 from lakehouse.bench.config import BenchSettings
 from lakehouse.bench.engine import QueryEngine
@@ -84,3 +88,25 @@ def test_runner_loads_then_runs_and_builds_a_valid_result(tmp_path: Path) -> Non
     skipped = BenchRunner(engine, BenchSettings(queries_dir=tmp_path), {"trino-connector": loader})
     skipped.run(suite, 0.01, "local", skip_load=True)
     assert len(loader.loaded) == 1
+
+
+_SUITE_FILES = sorted(Path(__file__).resolve().parents[2].glob("bench/suites/*/suite.yaml"))
+
+
+@pytest.mark.parametrize("path", _SUITE_FILES, ids=lambda p: p.parent.name)
+def test_every_shipped_suite_definition_parses(path: Path) -> None:
+    """Each committed suite.yaml must validate, or its bench Job fails only after it is already running."""
+    assert SuiteSpec.from_file(path).name == path.parent.name
+
+
+@pytest.mark.parametrize("scale", ["1", "1.0", "0.01", "10"])
+def test_spark_runner_schema_matches_trino_loader(scale: str) -> None:
+    """The Spark runner must read the schema the Trino runner wrote, whatever way the scale factor is spelled."""
+    path = Path(__file__).resolve().parents[2] / "bench" / "spark_runner.py"
+    spec = importlib.util.spec_from_file_location("spark_runner", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look the module up by name
+    spec.loader.exec_module(module)
+    for suite in ("tpch", "iceberg-write"):
+        assert module.target_schema(suite, scale) == target_schema(suite, float(scale))

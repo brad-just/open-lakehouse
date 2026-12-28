@@ -26,6 +26,22 @@ from typing import Any
 QUERIES_ROOT = Path("/opt/queries")
 
 
+def target_schema(suite: str, scale_factor: str) -> str:
+    """Name of the Iceberg schema a Trino run loaded the tables into.
+
+    Must match ``lakehouse.bench.runner.target_schema``, which formats the scale factor as a float (``1`` becomes
+    ``1.0``); a unit test keeps the two in step. Duplicated because this file cannot import the ``lakehouse`` package.
+
+    Args:
+        suite: Suite name.
+        scale_factor: Scale factor as typed on the command line.
+
+    Returns:
+        The schema name, for example ``bench_tpch_sf1_0``.
+    """
+    return f"bench_{suite.replace('-', '_')}_sf{str(float(scale_factor)).replace('.', '_')}"
+
+
 class TrinoToSparkTranslator:
     """Minimal Trino to Spark SQL dialect translation for the upstream benchmark queries."""
 
@@ -146,7 +162,7 @@ def main(argv: list[str]) -> int:
     from pyspark.sql import SparkSession  # only available in the Spark image
 
     suite, sf, profile = argv
-    schema = f"bench_{suite.replace('-', '_')}_sf{sf.replace('.', '_')}"
+    schema = target_schema(suite, sf)
     spark = SparkSession.builder.appName(f"bench-{suite}").getOrCreate()
     spark.sql(f"USE lakehouse.{schema}")
     run = SparkBenchRun(
@@ -161,7 +177,7 @@ def main(argv: list[str]) -> int:
         "suite": suite,
         "engine": "spark",
         "scale_factor": float(sf),
-        "started_at": datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z"),
+        "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         "environment": {
             "profile": profile,
             "storage_backend": os.environ.get("BENCH_STORAGE_BACKEND", "unknown"),

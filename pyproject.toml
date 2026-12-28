@@ -46,6 +46,8 @@ convention = "google"
 "dags/**" = ["S"]
 # Benchmark SQL is built from trusted suite definitions and identifiers, never from user input.
 "src/lakehouse/bench/**" = ["S608"]
+# Runs in the Spark image on Python 3.8, which has no datetime.UTC (3.11+) and no PEP 604 at runtime.
+"bench/spark_runner.py" = ["UP006", "UP007", "UP017", "UP035", "UP045"]
 
 [tool.mypy]
 strict = true
