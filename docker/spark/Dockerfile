@@ -30,7 +30,7 @@ COPY bench/fetch-queries.sh /fetch-queries.sh
 RUN /fetch-queries.sh /opt/queries
 
 FROM base AS bench
-COPY --chown=spark bench/runner/spark_runner.py /opt/bench/spark_runner.py
+COPY --chown=spark bench/spark_runner.py /opt/bench/spark_runner.py
 COPY --chown=spark --from=queries /opt/queries /opt/queries
 
 FROM base AS final

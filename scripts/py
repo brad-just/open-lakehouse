@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
-# Run Python with the repo's tooling dependencies via uv, independent of whatever `python3` the host has.
-exec uv run --quiet --no-project --with pyyaml --with jsonschema python "$@"
+# Run a repo Python script inside the repo's uv environment (the `lakehouse` package and its dependencies).
+root="$(cd "$(dirname "$0")/.." && pwd)"
+exec uv run --quiet --no-dev --project "$root" python "$@"

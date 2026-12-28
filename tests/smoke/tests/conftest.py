@@ -2,7 +2,6 @@ import uuid
 
 import pytest
 import trino
-
 from lakehouse_smoke import env
 
 

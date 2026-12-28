@@ -4,7 +4,7 @@ The local profile runs with **no authentication** on purpose. Every place that t
 
 | Service | Turn it on | Where clients pick it up |
 |---|---|---|
-| Airbyte | Airbyte chart auth values in `components/airbyte` (`global.auth`) | Terraform: `TF_VAR_airbyte_client_id` + `TF_VAR_airbyte_client_secret` (or `TF_VAR_airbyte_bearer_token`), wired in `terraform/ingestion/main.tf`. DAGs: `AIRBYTE_CLIENT_ID`/`AIRBYTE_CLIENT_SECRET` or `AIRBYTE_API_TOKEN`, handled in `dags/lakehouse_dags/airbyte.py::_headers`. |
+| Airbyte | Airbyte chart auth values in `components/airbyte` (`global.auth`) | Terraform: `TF_VAR_airbyte_client_id` + `TF_VAR_airbyte_client_secret` (or `TF_VAR_airbyte_bearer_token`), wired in `terraform/ingestion/main.tf`. DAGs: `AIRBYTE_CLIENT_ID`/`AIRBYTE_CLIENT_SECRET` or `AIRBYTE_API_TOKEN`, chosen by `lakehouse.airbyte.auth.authenticator_from_settings`; to add a new scheme, subclass `Authenticator` in `src/lakehouse/airbyte/auth.py`. |
 | Trino | Password or JWT authenticator in `components/trino` (needs HTTPS) | dbt: `TRINO_METHOD` (`ldap` for user/password, `jwt`), `TRINO_USER`, `TRINO_PASSWORD` / `TRINO_JWT`, read by `dbt/profiles.yml` (set `TRINO_SCHEME=https` too). |
 | Airflow | Replace the default `admin/admin` user; configure an auth manager (OIDC/LDAP) in `components/airflow` | `scripts/dag-run.sh` and the smoke suite read `AIRFLOW_USER`/`AIRFLOW_PASSWORD`. |
 | Superset | `AUTH_TYPE` in its `configOverrides` (OAuth, LDAP) | none (humans only) |

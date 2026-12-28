@@ -24,7 +24,7 @@ assert s.sql(f"SELECT count(*) FROM lakehouse.{ns}.t").collect()[0][0] == 3
 
 
 def _storage_conf() -> dict[str, str]:
-    backend = env.profile()["storage"]["backend"]
+    backend = env.profile().storage.backend
     conf = {}
     for line in (env.REPO / f"backends/storage/{backend}/spark-conf.properties").read_text().splitlines():
         line = line.strip()
@@ -39,7 +39,7 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 420) -> None:
     cm = client.V1ConfigMap(metadata=client.V1ObjectMeta(name=name), data={"smoke.py": SCRIPT})
     env.core().create_namespaced_config_map(NS, cm)
     secret_env = {}
-    if env.profile()["storage"]["backend"] == "seaweedfs":
+    if env.profile().storage.backend == "seaweedfs":
         secret_env = {
             "envSecretKeyRefs": {
                 "AWS_ACCESS_KEY_ID": {"name": "lakehouse-storage", "key": "access-key"},
@@ -108,7 +108,8 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 420) -> None:
             if p.metadata.name.startswith(("smoke-", f"{name}"))
         ]
         raise AssertionError(
-            f"SparkApplication timed out (state={state}); pods={pods}. Pending pods usually mean the node is out of memory"
+            f"SparkApplication timed out (state={state}); pods={pods}. Pending pods usually mean "
+            "the node is out of memory"
         )
     finally:
         api.delete_namespaced_custom_object("sparkoperator.k8s.io", "v1beta2", NS, "sparkapplications", name)

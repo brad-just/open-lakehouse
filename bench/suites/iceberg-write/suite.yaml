@@ -1,4 +1,3 @@
 name: iceberg-write
 description: Iceberg write + maintenance throughput. INSERT..SELECT of TPC-H lineitem into Iceberg, then optimize (compaction).
-loader: none
 runs: 3

@@ -1,15 +1,15 @@
 # Chart: projectnessie/nessie. Backend-neutral; storage/warehouse in backends/storage/*/nessie.yaml.gotmpl.
-# TODO: values carried over from the original Azure-only deployment (versionStoreConfig) — verify key names against chart 0.107.x.
 service:
   type: ClusterIP
   port: 19120
-versionStoreConfig:
-  storageType: JDBC
-extraEnv:
-  - name: QUARKUS_DATASOURCE_JDBC_URL
-    valueFrom: {secretKeyRef: {name: nessie-db, key: jdbc-url}}
-  - name: QUARKUS_DATASOURCE_USERNAME
-    valueFrom: {secretKeyRef: {name: nessie-db, key: username}}
-  - name: QUARKUS_DATASOURCE_PASSWORD
-    valueFrom: {secretKeyRef: {name: nessie-db, key: password}}
+# Catalog state lives in PostgreSQL (database nessie_db). The chart default is IN_MEMORY, which silently loses every
+# table registration whenever the pod restarts: never leave this out. (JDBC2 is the current persistent store type.)
+versionStoreType: JDBC2
+jdbc:
+  # TODO: add `?sslmode=require` (or the provider's setting) for cloud Postgres backends once verified.
+  jdbcUrl: jdbc:postgresql://{{ if eq .Values.postgres.backend "in-cluster" }}lakehouse-pg-rw.lakehouse-system.svc.cluster.local{{ else }}{{ .Values.postgres.host }}{{ end }}:5432/nessie_db
+  secret:
+    name: nessie-db        # emitted by the platform chart; keys username / password
+    username: username
+    password: password
 terminationGracePeriodSeconds: 15

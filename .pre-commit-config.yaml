@@ -1,0 +1,83 @@
+# Local quality gates, the same rules CI enforces. Install once with `make hooks`; run everything with
+# `make precommit`. Python tools run through uv so the versions match uv.lock. Hooks that need a tool that is not
+# installed locally (terraform, shellcheck) skip themselves; CI always runs them.
+minimum_pre_commit_version: "3.2.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^(docker/dbt/uv\.lock|uv\.lock|tests/smoke/uv\.lock)$
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: detect-private-key
+        exclude: ^src/lakehouse/checks/secrets\.py$
+      - id: check-added-large-files
+        args: ["--maxkb=512"]
+      - id: check-yaml
+        # Only plain YAML: Helm templates (*.gotmpl, charts/**/templates) are not valid YAML before rendering.
+        files: ^(pipelines|dbt|profiles|components/registry|\.github)/.*\.ya?ml$
+        exclude: ^dbt/profiles\.yml$   # Jinja templated
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: black
+        name: black (python format)
+        entry: uv run --quiet black
+        language: system
+        types: [python]
+      - id: ruff
+        name: ruff (lint, docstrings, annotations)
+        entry: uv run --quiet ruff check
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy --strict
+        entry: uv run --quiet mypy
+        language: system
+        types: [python]
+        pass_filenames: false   # whole-project analysis; files are configured in pyproject.toml
+      - id: json-format
+        name: json format (2-space indent)
+        entry: uv run --quiet --no-dev python scripts/fmt-json.py --check
+        language: system
+        types: [json]
+        pass_filenames: false
+      - id: schemas-in-sync
+        name: JSON Schemas match the pydantic models
+        entry: uv run --quiet --no-dev python scripts/gen-schemas.py --check
+        language: system
+        files: ^(src/lakehouse/models/|schemas/|scripts/gen-schemas\.py)
+        pass_filenames: false
+      - id: validate
+        name: repo checks (registry, profiles, pipelines, secrets)
+        entry: uv run --quiet --no-dev python -m lakehouse.checks
+        language: system
+        files: ^(components|profiles|backends|pipelines|dbt|src/lakehouse/(checks|models))/
+        pass_filenames: false
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: bash -c 'command -v terraform >/dev/null || { echo "terraform not installed, skipped"; exit 0; }; terraform fmt -check -recursive terraform'
+        language: system
+        files: \.tf$
+        pass_filenames: false
+      - id: shellcheck
+        name: shellcheck
+        entry: bash -c 'command -v shellcheck >/dev/null || { echo "shellcheck not installed, skipped"; exit 0; }; shellcheck "$@"' --
+        language: system
+        types: [shell]
+      - id: unit-tests
+        name: unit tests
+        entry: uv run --quiet pytest -q
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

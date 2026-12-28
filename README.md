@@ -83,4 +83,4 @@ Run `make help` for the full list: `doctor validate cluster-up cluster-down up d
 `AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
 
 ## Contributing
-`make validate` must pass. Add components/backends via the skills or [docs/extending.md](docs/extending.md). Licensed Apache-2.0.
+Run `make hooks` once after cloning: it installs git pre-commit and pre-push hooks (Black, ruff, `mypy --strict`, JSON formatting, schema drift, repo checks, gitleaks, unit tests on push) that mirror CI. `make precommit` runs them all on demand. The hooks need a reasonably recent `git`; `pre-commit` is pinned to a release that works with git 2.13 and later. `make validate` must pass. Python follows the guidelines in [AGENTS.md](AGENTS.md). Add components/backends via the skills or [docs/extending.md](docs/extending.md). Licensed Apache-2.0.

@@ -1,67 +1,108 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "open-lakehouse pipeline",
-  "type": "object",
-  "required": [
-    "name",
-    "source"
-  ],
-  "additionalProperties": false,
-  "properties": {
-    "name": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,40}$",
-      "description": "Also the Airbyte connection name, the bronze table prefix and the DAG id suffix."
+  "$defs": {
+    "DbtSpec": {
+      "additionalProperties": false,
+      "description": "How the pipeline's dbt models are selected.\n\nAttributes:\n    select: Any dbt node selector. Defaults to ``tag:<pipeline name>``.",
+      "properties": {
+        "select": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "dbt node selector; default tag:<name>.",
+          "title": "Select"
+        }
+      },
+      "title": "DbtSpec",
+      "type": "object"
     },
-    "description": {
-      "type": "string"
-    },
-    "schedule": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Airflow cron expression or preset (@daily); null = manual."
-    },
-    "tags": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "source": {
-      "type": "object",
+    "SourceSpec": {
+      "additionalProperties": false,
+      "description": "The Airbyte source of a pipeline.\n\nAttributes:\n    definition_id: Airbyte connector definition id (``make ingest-defs`` lists them).\n    config: Connector configuration passed to Airbyte as is.\n    secrets: Config keys filled from named secrets at apply time, never committed.",
+      "properties": {
+        "definition_id": {
+          "pattern": "^[0-9a-f-]{36}$",
+          "title": "Definition Id",
+          "type": "string"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "secrets": {
+          "additionalProperties": {
+            "pattern": "^[A-Za-z0-9_]+$",
+            "type": "string"
+          },
+          "title": "Secrets",
+          "type": "object"
+        }
+      },
       "required": [
         "definition_id",
         "config"
       ],
-      "additionalProperties": false,
-      "properties": {
-        "definition_id": {
-          "type": "string",
-          "pattern": "^[0-9a-f-]{36}$"
+      "title": "SourceSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A complete pipeline definition.\n\nAttributes:\n    name: Pipeline name; also the Airbyte connection name, bronze table prefix and DAG id suffix.\n    description: Free text shown in Airflow.\n    schedule: Airflow cron expression or preset (``@daily``); ``None`` means manual.\n    tags: Extra Airflow tags.\n    source: The Airbyte source.\n    dbt: dbt selection settings.",
+  "properties": {
+    "name": {
+      "pattern": "^[a-z][a-z0-9_]{0,40}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
         },
-        "config": {
-          "type": "object"
-        },
-        "secrets": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_]+$"
-          }
+        {
+          "type": "null"
         }
-      }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "schedule": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Airflow cron expression or preset (@daily); null = manual.",
+      "title": "Schedule"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceSpec"
     },
     "dbt": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "select": {
-          "type": "string",
-          "description": "dbt node selector; default tag:<name>."
-        }
-      }
+      "$ref": "#/$defs/DbtSpec"
     }
-  }
+  },
+  "required": [
+    "name",
+    "source"
+  ],
+  "title": "PipelineSpec",
+  "type": "object"
 }

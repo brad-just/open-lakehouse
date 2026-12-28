@@ -3,6 +3,6 @@
 set -euo pipefail
 c=${1:?usage: logs.sh <component>}
 cd "$(dirname "$0")/.."
-ns=$(grep -A8 "^  $c:" components/registry.yaml | grep -m1 'namespace:' | awk '{print $2}')
+ns=$(grep -A8 "^  $c:" components/registry.yaml | awk '/namespace:/ {print $2; exit}')
 [ -n "$ns" ] || { echo "unknown component: $c"; exit 1; }
 exec kubectl -n "$ns" logs -f --tail=100 -l "app.kubernetes.io/instance=$c" --all-containers --max-log-requests=10

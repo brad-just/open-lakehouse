@@ -1,19 +1,137 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "open-lakehouse benchmark result (schema_version 1)",
-  "type": "object",
-  "required": [
-    "schema_version",
-    "suite",
-    "engine",
-    "scale_factor",
-    "started_at",
-    "environment",
-    "queries"
-  ],
+  "$defs": {
+    "BenchEnvironment": {
+      "additionalProperties": true,
+      "description": "Where a benchmark ran.",
+      "properties": {
+        "profile": {
+          "title": "Profile",
+          "type": "string"
+        },
+        "storage_backend": {
+          "title": "Storage Backend",
+          "type": "string"
+        },
+        "postgres_backend": {
+          "title": "Postgres Backend",
+          "type": "string"
+        },
+        "component_versions": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Versions"
+        },
+        "workers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workers"
+        }
+      },
+      "required": [
+        "profile",
+        "storage_backend",
+        "postgres_backend"
+      ],
+      "title": "BenchEnvironment",
+      "type": "object"
+    },
+    "QueryResult": {
+      "additionalProperties": false,
+      "description": "Timings for one query (or one concurrency level).\n\nAttributes:\n    id: Query id.\n    runs: Wall-clock seconds of each successful run.\n    error: First error message, when a run failed.\n    wall_seconds: Total wall time (concurrency suites).\n    qps: Queries per second (concurrency suites).\n    p95: 95th percentile latency (concurrency suites).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "runs": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "wall_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Seconds"
+        },
+        "qps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qps"
+        },
+        "p95": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95"
+        }
+      },
+      "required": [
+        "id",
+        "runs"
+      ],
+      "title": "QueryResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A complete benchmark result document (``schema_version`` 1).",
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
     },
     "suite": {
       "enum": [
@@ -22,68 +140,45 @@
         "clickbench",
         "iceberg-write",
         "concurrency"
-      ]
+      ],
+      "title": "Suite",
+      "type": "string"
     },
     "engine": {
       "enum": [
         "trino",
         "spark"
-      ]
+      ],
+      "title": "Engine",
+      "type": "string"
     },
     "scale_factor": {
+      "title": "Scale Factor",
       "type": "number"
     },
     "started_at": {
+      "title": "Started At",
       "type": "string"
     },
     "environment": {
-      "type": "object",
-      "required": [
-        "profile",
-        "storage_backend",
-        "postgres_backend"
-      ],
-      "properties": {
-        "profile": {
-          "type": "string"
-        },
-        "storage_backend": {
-          "type": "string"
-        },
-        "postgres_backend": {
-          "type": "string"
-        },
-        "component_versions": {
-          "type": "object"
-        },
-        "workers": {
-          "type": "integer"
-        }
-      }
+      "$ref": "#/$defs/BenchEnvironment"
     },
     "queries": {
-      "type": "array",
       "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "runs"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "runs": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "error": {
-            "type": "string"
-          }
-        }
-      }
+        "$ref": "#/$defs/QueryResult"
+      },
+      "title": "Queries",
+      "type": "array"
     }
-  }
+  },
+  "required": [
+    "suite",
+    "engine",
+    "scale_factor",
+    "started_at",
+    "environment",
+    "queries"
+  ],
+  "title": "BenchResult",
+  "type": "object"
 }
