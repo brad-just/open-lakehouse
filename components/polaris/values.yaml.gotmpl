@@ -29,3 +29,7 @@ livenessProbe:
 readinessProbe:
   initialDelaySeconds: 20
   failureThreshold: 12
+# Engines drop tables with purge (Trino DROP TABLE, Spark DROP ... PURGE), which Polaris refuses unless enabled.
+# Who may drop is still governed by the catalog roles (only the admin level holds TABLE_DROP on all namespaces).
+features:
+  DROP_WITH_PURGE_ENABLED: true

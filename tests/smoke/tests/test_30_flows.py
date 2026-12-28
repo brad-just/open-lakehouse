@@ -56,7 +56,7 @@ def _schema_exists(sql, name):
 def test_catalog_access_levels_are_enforced(run_id):
     """Fine-grained access control: read cannot write, ingest is confined to bronze, admin manages content."""
     admin, ingest, read = (CatalogSession.open(level) for level in ("admin", "ingest", "read"))
-    name = f"smoke_{run_id}"
+    name = f"acl_{run_id}"
     try:
         assert read.request("GET", "/namespaces").status_code == 200
         assert read.request("POST", "/namespaces", {"namespace": [name]}).status_code == 403
