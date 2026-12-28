@@ -8,7 +8,7 @@ The local profile runs with **no authentication** on purpose. Every place that t
 | Trino | Password or JWT authenticator in `components/trino` (needs HTTPS) | dbt: `TRINO_METHOD` (`ldap` for user/password, `jwt`), `TRINO_USER`, `TRINO_PASSWORD` / `TRINO_JWT`, read by `dbt/profiles.yml` (set `TRINO_SCHEME=https` too). |
 | Airflow | Replace the default `admin/admin` user; configure an auth manager (OIDC/LDAP) in `components/airflow` | `scripts/dag-run.sh` and the smoke suite read `AIRFLOW_USER`/`AIRFLOW_PASSWORD`. |
 | Superset | `AUTH_TYPE` in its `configOverrides` (OAuth, LDAP) | none (humans only) |
-| Nessie | Nessie authentication (OIDC) in `components/nessie` | Trino/Spark catalog properties in `backends/storage/*` |
+| Polaris | external IdP / OIDC in `components/polaris` (today: internal OAuth2 with generated principals) | Trino/Spark catalog properties in `backends/storage/*` |
 | Git-sync (private repo) | `dags.credentialsSecret` (HTTPS token) or `dags.sshKeySecret` in the profile | Secret created by ESO |
 
 ## How credentials reach the DAGs

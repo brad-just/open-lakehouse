@@ -2,7 +2,7 @@
 
 ```
 Airbyte ──► Iceberg tables (object storage) ◄── Spark (operator, per-job pods)
-                 ▲  catalog: Nessie (REST, Postgres-backed)
+                 ▲  catalog: Polaris (REST, Postgres-backed, RBAC)
 Superset ◄── Trino ┘            Airflow orchestrates Spark/Airbyte
 ```
 ## Decisions (ADR-style)
@@ -10,8 +10,8 @@ Superset ◄── Trino ┘            Airflow orchestrates Spark/Airbyte
 2. **Contracts over conditionals**: cloud differences live in `backends/` and the `platform` chart, so components stay identical across environments.
 3. **ESO for cloud, generated Secrets locally**: apps only ever read K8s Secrets. (Deviation from "ESO everywhere": a local ESO provider adds moving parts for no benefit; same Secret shape either way.)
 4. **Workload identity everywhere in cloud; static credentials only for local SeaweedFS.**
-5. **Spark via operator, custom image** (Iceberg/Nessie/S3A/ABFS JARs) — no Bitnami images.
-6. **Nessie default, catalog pluggable** through the Iceberg REST protocol.
+5. **Spark via operator, custom image** (Iceberg/S3A/ABFS JARs) — no Bitnami images.
+6. **Apache Polaris is the catalog** (Iceberg REST, OAuth2, role-based access control), pluggable through the Iceberg REST protocol. It replaced Nessie because Polaris is more actively maintained and offers fine-grained access control; Nessie's branching is not needed. Catalog data was recreated, not migrated.
 7. **Deterministic core, advisory skills**: `make`/scripts/schemas enforce; skills and AGENTS.md guide.
 
 ## Improvements over the original Azure-only deployment

@@ -7,8 +7,8 @@ Secret `<component>-db` in the component's namespace:
 
 | key | example |
 |---|---|
-| `host`, `port`, `database`, `username`, `password` | `lakehouse-pg-rw.lakehouse-system.svc…`, `5432`, `nessie_db`, … |
-| `jdbc-url` | `jdbc:postgresql://host:5432/nessie_db[?sslmode=require]` |
+| `host`, `port`, `database`, `username`, `password` | `lakehouse-pg-rw.lakehouse-system.svc…`, `5432`, `polaris_db`, … |
+| `jdbc-url` | `jdbc:postgresql://host:5432/polaris_db[?sslmode=require]` |
 | `uri`, `connection` | SQLAlchemy `postgresql+psycopg2://user:pw@host:5432/db` (password URL-encoded) |
 
 Fulfilled by: `in-cluster` (CloudNativePG, generated passwords, `lookup` keeps them stable across upgrades), `azure-flexible` / `aws-rds` (ESO ExternalSecret from Key Vault / Secrets Manager; databases created by Terraform or the post-apply step in `docs/backends.md`).
@@ -16,8 +16,19 @@ Fulfilled by: `in-cluster` (CloudNativePG, generated passwords, `lookup` keeps t
 ## Storage contract
 - **Identity backends (`s3`, `adls`)**: no secret. Pods use IRSA / Azure workload identity via annotated ServiceAccounts (set in `backends/storage/<b>/<component>.yaml.gotmpl`).
 - **`seaweedfs`** (local only): Secret `lakehouse-storage` with `endpoint bucket access-key secret-key` in each consuming namespace.
-- Warehouse location: `s3://<bucket>/warehouse/` or `abfss://<bucket>@<account>.dfs.core.windows.net/warehouse/`, set in Nessie's values.
-- Engines get object-store config from `backends/storage/<b>/<component>.yaml.gotmpl` (Trino/Nessie/Airbyte/Airflow) and `spark-conf.properties` (Spark jobs).
+- Warehouse location: `s3://<bucket>/warehouse/` or `abfss://<bucket>@<account>.dfs.core.windows.net/warehouse/`, set in the catalog's init values (`backends/storage/<b>/polaris-init.yaml.gotmpl`).
+- Engines get object-store config from `backends/storage/<b>/<component>.yaml.gotmpl` (Trino/Polaris/Airbyte/Airflow) and `spark-conf.properties` (Spark jobs).
+
+## Catalog contract (access control)
+Components that talk to the Iceberg catalog declare `catalog: admin|ingest|read` in the registry. The platform chart writes Secret `lakehouse-catalog` into their namespace:
+
+| key | meaning |
+|---|---|
+| `uri`, `oauth2-server-uri`, `warehouse` | Polaris REST endpoint, token endpoint, catalog name (`lakehouse`) |
+| `access-level`, `scope` | the level and its OAuth scope, `PRINCIPAL_ROLE:lakehouse-<level>` |
+| `client-id`, `client-secret`, `credential` | the level's service principal (`credential` is `id:secret`) |
+
+Levels: **admin** manages all content (Trino, Spark, bench); **ingest** may write only in namespace `bronze` (Airbyte); **read** may list and read everything, never write. Polaris cannot vend credentials for SeaweedFS (no STS), so engines keep their own object-store credentials. The `polaris-init` Job creates everything idempotently (`src/lakehouse/polaris`). To add a level or tighten a privilege edit `grants_for` in `src/lakehouse/polaris/initializer.py`.
 
 ## Secrets contract
 `ClusterSecretStore/lakehouse` exists on cloud profiles (ESO). Local profile has none: the platform chart generates Secrets directly.
