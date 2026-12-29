@@ -1,9 +1,9 @@
 # open-lakehouse
 
-A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Nessie catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
+A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Polaris catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Nessie, Trino, Spark operator, Airbyte, Airflow, Superset) is deployed and verified end to end on kind: Airbyte sync, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset) is deployed and verified end to end on kind: Airbyte sync, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Prerequisites
 | Tool | Why | Notes |
@@ -27,29 +27,29 @@ make images load-images                         # Superset, Spark, bench, Airbyt
 make up PROFILE=local                           # deploys in dependency order (~15-25 min first time)
 make smoke                                      # verifies every enabled component and the flows between them
 ```
-Smaller footprint: `make up PROFILE=ci` deploys only SeaweedFS, CloudNativePG, Nessie, Trino and the Spark operator.
+Smaller footprint: `make up PROFILE=ci` deploys only SeaweedFS, CloudNativePG, Polaris, Trino and the Spark operator.
 
 ## Using the platform
 ```bash
-make ui         # port-forwards: Trino :8080, Nessie :19120, Superset :8088, Airflow :8081, Airbyte :8001, S3 :8333
+make ui         # port-forwards: Trino :8080, Polaris :8181, Superset :8088, Airflow :8081, Airbyte :8001, S3 :8333
 make creds      # default logins (Superset/Airflow: admin/admin on the local profile only)
 make sql                            # interactive Trino shell on the Iceberg catalog
 make sql Q="select * from tpch.tiny.nation limit 5"
-make logs COMPONENT=nessie
+make logs COMPONENT=polaris
 make status                         # releases + any unhealthy pods
 ```
 - **Demo data**: `make demo-data` loads the TPC-H tables into `iceberg.demo` (plus a `revenue_by_nation` view); `make demo-data SCALE=sf1` for ~9M rows. Then query it from `make sql`, Superset (database `trino-lakehouse`, schema `demo`) or any Trino client.
-- **Load your own file**: `make load-file FILE=path/to/data.csv` creates `iceberg.uploads.data`. Formats: CSV, TSV, Parquet, JSON lines (`.jsonl`/`.ndjson`), chosen by extension. Options: `TABLE=schema.name` to pick the destination, `MODE=append` to add rows, `MODE=replace` to drop and recreate (the default `create` refuses to overwrite an existing table). The schema is inferred by Arrow and column names are lower-cased with symbols replaced by `_`. The file is written through the Nessie REST catalog into the object store, so Trino, Spark and Superset see it at once. It runs with `uv` (no install step) and needs the in-cluster SeaweedFS backend; on cloud profiles load via Trino, Spark or Airbyte.
-- **Query Iceberg**: `make sql`, then `create schema iceberg.demo; create table iceberg.demo.t as select * from tpch.tiny.orders;`. Data files land in the object store (`lakehouse` bucket), catalog state in Nessie, Nessie state in Postgres.
+- **Load your own file**: `make load-file FILE=path/to/data.csv` creates `iceberg.uploads.data`. Formats: CSV, TSV, Parquet, JSON lines (`.jsonl`/`.ndjson`), chosen by extension. Options: `TABLE=schema.name` to pick the destination, `MODE=append` to add rows, `MODE=replace` to drop and recreate (the default `create` refuses to overwrite an existing table). The schema is inferred by Arrow and column names are lower-cased with symbols replaced by `_`. The file is written through the Polaris REST catalog into the object store, so Trino, Spark and Superset see it at once. It runs with `uv` (no install step) and needs the in-cluster SeaweedFS backend; on cloud profiles load via Trino, Spark or Airbyte.
+- **Query Iceberg**: `make sql`, then `create schema iceberg.demo; create table iceberg.demo.t as select * from tpch.tiny.orders;`. Data files land in the object store (`lakehouse` bucket), catalog state in Polaris, Polaris state in Postgres.
 - **Superset**: register a database with URI `trino://admin@trino.trino.svc.cluster.local:8080/iceberg`.
 - **Pipelines (medallion)**: `pipelines/<name>/` holds an Airbyte source definition; `dbt/` holds the silver/gold models. `make ingest-apply` registers them in Airbyte with Terraform; Airflow (git-sync from this repo) generates one `pipeline_<name>` DAG each: Airbyte lands raw data **directly in Iceberg** (`bronze`), dbt (on Trino) builds `silver` and `gold`. Try `make ingest-apply && make run-pipeline NAME=faker_demo`. See [docs/pipelines.md](docs/pipelines.md); auth is optional and easy to add later: [docs/authentication.md](docs/authentication.md).
 - **Airflow**: DAGs come from `dags/` in this repo via git-sync (`dags:` in the profile selects repo/branch). Postgres holds metadata only, never data.
-- **Airbyte**: logs/state use the in-cluster object store; sync data goes straight to Iceberg through Nessie.
-- **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Nessie catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
+- **Airbyte**: logs/state use the in-cluster object store; sync data goes straight to Iceberg through Polaris.
+- **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Polaris catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
 
 ## Smoke tests
 `make smoke` runs a [uv](https://docs.astral.sh/uv/)-managed pytest suite (`tests/smoke/`) that only tests components enabled in the profile:
-cluster and pod health → Postgres/storage contracts per consumer → per-component health (Nessie, Trino, Spark operator, Airflow, Superset, Airbyte) → flows (Trino Iceberg round trip, Spark writes / Trino reads, Airflow DAG run, Superset→Trino query, Airbyte sync).
+cluster and pod health → Postgres/storage contracts per consumer → per-component health (Polaris, Trino, Spark operator, Airflow, Superset, Airbyte) → flows (Trino Iceberg round trip, Spark writes / Trino reads, Airflow DAG run, Superset→Trino query, Airbyte sync).
 `make smoke SMOKE_ARGS=--fast` skips the slow flows (Spark job, Airflow DAG, Airbyte sync); the Airbyte flow skips itself when the node lacks ~4.4 GiB of schedulable memory; `SMOKE_ARGS='-k trino'` selects tests. A JUnit report is written to `tests/smoke/smoke-report.xml`.
 
 ## Benchmarks
@@ -74,7 +74,7 @@ Run `make help` for the full list: `doctor validate cluster-up cluster-down up d
 
 ## Troubleshooting
 - **Pods Pending / `Insufficient memory`, API server timeouts**: the full stack plus a Spark job or Airbyte sync needs a 12 GB VM. On smaller VMs scale Trino and Superset to 0 for those jobs, or use the `ci` profile.
-- **Stopped and restarted the VM**: start Colima, then `docker start lakehouse-control-plane`; pods recover on their own after a few minutes (Postgres and Nessie first).
+- **Stopped and restarted the VM**: start Colima, then `docker start lakehouse-control-plane`; pods recover on their own after a few minutes (Postgres and Polaris first).
 - **`helm plugin install` fails**: you have Helm 4; install 3.17.
 - **Images not found in kind**: `make images load-images`.
 - More: `.claude/skills/troubleshoot` and [docs/next-steps.md](docs/next-steps.md).

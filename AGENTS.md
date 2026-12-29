@@ -1,6 +1,6 @@
 # open-lakehouse — agent guide
 
-A Kubernetes-native open lakehouse: Airbyte → Iceberg (Nessie catalog) on object storage, Spark (operator), Trino, Airflow, Superset.
+A Kubernetes-native open lakehouse: Airbyte → Iceberg (Apache Polaris catalog) on object storage, Spark (operator), Trino, Airflow, Superset.
 Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
 
 ## Mental model (read this first)

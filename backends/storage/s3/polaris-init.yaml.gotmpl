@@ -1,0 +1,9 @@
+# TODO: not verified against a real AWS account.
+# No credential vending: engines and Polaris each use their pod's IRSA role. Vending would need the workload role to
+# be allowed to assume itself, which terraform/modules/aws does not grant.
+storage:
+  type: S3
+  baseLocation: s3://{{ .Values.storage.bucket }}/warehouse
+  stsUnavailable: true
+  roleArn: {{ .Values.identity.roleArn | quote }}
+  region: {{ .Values.storage.region | quote }}

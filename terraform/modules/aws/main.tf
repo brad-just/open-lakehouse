@@ -140,7 +140,7 @@ locals {
   irsa_subjects = [
     "system:serviceaccount:spark-operator:spark",
     "system:serviceaccount:trino:trino",
-    "system:serviceaccount:nessie:nessie",
+    "system:serviceaccount:polaris:polaris",
     "system:serviceaccount:external-secrets:external-secrets",
     "system:serviceaccount:lakehouse-bench:default",
   ]

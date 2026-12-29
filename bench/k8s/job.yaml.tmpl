@@ -22,4 +22,6 @@ spec:
             - {name: S3_ENDPOINT, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: endpoint, optional: true}}}
             - {name: S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: access-key, optional: true}}}
             - {name: S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: secret-key, optional: true}}}
+            - {name: CATALOG_CREDENTIAL, valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: credential}}}
+            - {name: CATALOG_SCOPE, valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: scope}}}
           resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 2Gi}}

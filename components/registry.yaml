@@ -12,13 +12,15 @@
 #   requires       Only deploy when the selected backend is in the list, e.g. cnpg only for in-cluster postgres.
 #                  Keys: storage | postgres | secrets (matching profile.yaml). Multiple keys are ANDed.
 #   uses           Backend contracts this component consumes: [storage, postgres]. Selects backends/<kind>/<backend>/<name>.yaml.gotmpl.
+#   catalog        Access level this component gets to the Iceberg catalog (admin | ingest | read). The platform chart
+#                  writes Secret `lakehouse-catalog` (uri, warehouse, credential, scope) into its namespace.
 #   postgresCreateDb  Grant the in-cluster DB role CREATEDB (Temporal in Airbyte needs it).
 #   timeout        Helm timeout in seconds.
 repositories:
   cnpg: https://cloudnative-pg.github.io/charts
   seaweedfs: https://seaweedfs.github.io/seaweedfs/helm
   external-secrets: https://charts.external-secrets.io
-  projectnessie: https://charts.projectnessie.org
+  polaris: https://downloads.apache.org/polaris/helm-chart
   airbyte: https://airbytehq.github.io/helm-charts
   spark-operator: https://kubeflow.github.io/spark-operator
   trino: https://trinodb.github.io/charts
@@ -60,23 +62,33 @@ components:
     enabled: true
     needs: [cnpg, external-secrets]
     timeout: 300
-  nessie:
-    repo: projectnessie
-    chart: nessie
-    version: "0.107.4"
-    namespace: nessie
+  polaris:
+    repo: polaris
+    chart: polaris
+    version: "1.10.0"
+    namespace: polaris
     enabled: true
     needs: [platform, seaweedfs]
     uses: [postgres, storage]
     timeout: 300
+  polaris-init:   # bootstraps the Polaris realm, then creates the catalog, access levels and namespaces
+    repo: local
+    chart: ./charts/polaris-init
+    version: "0.1.0"
+    namespace: polaris
+    enabled: true
+    needs: [polaris]
+    uses: [storage]
+    timeout: 600
   airbyte:
     repo: airbyte
     chart: airbyte
     version: "1.9.2"
     namespace: airbyte
     enabled: true
-    needs: [platform, seaweedfs, nessie]
+    needs: [platform, seaweedfs, polaris-init]
     uses: [postgres, storage]
+    catalog: ingest
     postgresCreateDb: true   # Airbyte's bundled Temporal creates its own databases
     timeout: 600
   spark-operator:
@@ -85,8 +97,9 @@ components:
     version: "2.5.0"
     namespace: spark-operator
     enabled: true
-    needs: [nessie, seaweedfs]
+    needs: [polaris-init, seaweedfs]
     uses: [storage]
+    catalog: admin
     timeout: 300
   trino:
     repo: trino
@@ -94,8 +107,9 @@ components:
     version: "1.42.1"
     namespace: trino
     enabled: true
-    needs: [nessie, seaweedfs]
+    needs: [polaris-init, seaweedfs]
     uses: [storage]
+    catalog: admin
     timeout: 300
   airflow:
     repo: apache-airflow

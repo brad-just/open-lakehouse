@@ -13,18 +13,24 @@ secrets:
   keyVaultUrl: {{ (dig "secrets" "keyVaultUrl" "" .Values) | quote }}
   tenantId: {{ (dig "secrets" "tenantId" "" .Values) | quote }}
   region: {{ (dig "secrets" "region" "" .Values) | quote }}
+catalog:
+  namespace: {{ .Values.components.polaris.namespace }}
+  service: http://polaris.{{ .Values.components.polaris.namespace }}.svc.cluster.local:8181
+  name: lakehouse
 consumers:
-  - name: bench          # benchmark Jobs read object-store credentials from here
+  - name: bench          # benchmark Jobs read object-store and catalog credentials from here
     namespace: lakehouse-bench
     postgres: false
     storage: true
+    catalog: admin
 {{- range $name, $c := .Values.components }}
 {{- $uses := dig "uses" (list) $c }}
-{{- if $uses }}
+{{- if or $uses (dig "catalog" "" $c) }}
   - name: {{ $name }}
     namespace: {{ $c.namespace }}
     postgres: {{ has "postgres" $uses }}
     storage: {{ has "storage" $uses }}
     createdb: {{ dig "postgresCreateDb" false $c }}
+    catalog: {{ dig "catalog" "" $c | quote }}
 {{- end }}
 {{- end }}

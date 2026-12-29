@@ -13,8 +13,11 @@ stringData:
   secret-key: {{ $sk | quote }}
   seaweedfs_s3_config: |
     {"identities":[{"name":"lakehouse","credentials":[{"accessKey":"lakehouse","secretKey":{{ $sk | quote }}}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+{{- $seen := dict }}
 {{- range .Values.consumers }}
-{{- if .storage }}
+{{- /* Components sharing a namespace (polaris + polaris-init) share one Secret. */}}
+{{- if and .storage (not (hasKey $seen .namespace)) }}
+{{- $_ := set $seen .namespace true }}
 ---
 apiVersion: v1
 kind: Secret

@@ -28,7 +28,7 @@ variable "airbyte_bearer_token" {
   sensitive = true
 }
 
-# --- Bronze destination: Airbyte -> Iceberg (S3 Data Lake connector) via the Nessie catalog -------------------------
+# --- Bronze destination: Airbyte -> Iceberg (S3 Data Lake connector) via the Polaris catalog -------------------------
 variable "bronze" {
   description = "Where raw data lands. Static S3 keys are only for the in-cluster SeaweedFS backend; cloud backends use workload identity (leave the keys null and set aws_authentication via extra_configuration)."
   type = object({
@@ -37,7 +37,10 @@ variable "bronze" {
     s3_endpoint        = optional(string) # null for real AWS S3
     region             = optional(string, "us-east-1")
     warehouse_location = string
-    nessie_uri         = string
+    catalog_uri        = string # Polaris catalog API, e.g. http://polaris.polaris.svc.cluster.local:8181/api/catalog
+    catalog_name       = optional(string, "lakehouse")
+    catalog_client_id  = optional(string, "lakehouse-ingest")
+    catalog_scope      = optional(string, "PRINCIPAL_ROLE:lakehouse-ingest")
     access_key_id      = optional(string)
     secret_access_key  = optional(string)
   })
@@ -47,6 +50,12 @@ variable "bronze_secret_access_key" {
   description = "Overrides bronze.secret_access_key without putting it in a tfvars file (TF_VAR_bronze_secret_access_key)."
   type        = string
   default     = null
+  sensitive   = true
+}
+
+variable "bronze_catalog_client_secret" {
+  description = "OAuth client secret of the Polaris `ingest` principal (TF_VAR_bronze_catalog_client_secret; Secret polaris/polaris-principals, key ingest-client-secret). No default: `make ingest-apply` supplies it; a direct `terraform plan` must export it."
+  type        = string
   sensitive   = true
 }
 

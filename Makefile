@@ -49,6 +49,7 @@ unit: ## Unit tests (no cluster)
 	@uv run --quiet pytest -q
 
 up: validate ## Deploy the platform for PROFILE (COMPONENT=name to deploy one)
+	@scripts/preflight.py $(PROFILE) $(COMPONENT)
 	@helmfile -e $(PROFILE) $(if $(COMPONENT),-l component=$(COMPONENT)) apply --skip-diff-on-install --suppress-secrets
 
 diff: ## Show what `up` would change

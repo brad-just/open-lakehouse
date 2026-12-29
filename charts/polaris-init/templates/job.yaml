@@ -1,0 +1,56 @@
+# Runs after every install/upgrade (Helm waits for hook Jobs). Every step is idempotent.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polaris-init
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: bootstrap
+          image: {{ .Values.image.adminTool | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - bootstrap
+            - --realm={{ .Values.polaris.realm }}
+            - --credential={{ .Values.polaris.realm }},$(ROOT_CLIENT_ID),$(ROOT_CLIENT_SECRET)
+          env:
+            - {name: ROOT_CLIENT_ID, valueFrom: {secretKeyRef: {name: polaris-root, key: client-id}}}
+            - {name: ROOT_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-root, key: client-secret}}}
+            - {name: DB_URL, valueFrom: {secretKeyRef: {name: polaris-db, key: jdbc-url}}}
+            - {name: POLARIS_PERSISTENCE_TYPE, value: relational-jdbc}
+            - {name: QUARKUS_DATASOURCE_JDBC_URL, value: "$(DB_URL)"}
+            # Same schema as the server. A JVM property, so it works whether or not the URL already has parameters.
+            - {name: JAVA_OPTS_APPEND, value: "-Dquarkus.datasource.jdbc.additional-jdbc-properties.currentSchema=public"}
+            - {name: QUARKUS_DATASOURCE_USERNAME, valueFrom: {secretKeyRef: {name: polaris-db, key: username}}}
+            - {name: QUARKUS_DATASOURCE_PASSWORD, valueFrom: {secretKeyRef: {name: polaris-db, key: password}}}
+      containers:
+        - name: init
+          image: {{ .Values.image.tools | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [lakehouse-polaris-init]
+          env:
+            - {name: POLARIS_URL, value: {{ .Values.polaris.url | quote }}}
+            - {name: CATALOG_NAME, value: {{ .Values.catalog.name | quote }}}
+            - {name: ROOT_CLIENT_ID, valueFrom: {secretKeyRef: {name: polaris-root, key: client-id}}}
+            - {name: ROOT_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-root, key: client-secret}}}
+{{- range $level := list "admin" "ingest" "read" }}
+            - {name: PRINCIPAL_{{ upper $level }}_CLIENT_ID, valueFrom: {secretKeyRef: {name: polaris-principals, key: {{ $level }}-client-id}}}
+            - {name: PRINCIPAL_{{ upper $level }}_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-principals, key: {{ $level }}-client-secret}}}
+{{- end }}
+            - {name: STORAGE_TYPE, value: {{ .Values.storage.type | quote }}}
+            - {name: STORAGE_BASE_LOCATION, value: {{ .Values.storage.baseLocation | quote }}}
+            - {name: STORAGE_ENDPOINT, value: {{ .Values.storage.endpoint | quote }}}
+            - {name: STORAGE_ENDPOINT_INTERNAL, value: {{ .Values.storage.endpointInternal | quote }}}
+            - {name: STORAGE_PATH_STYLE, value: {{ .Values.storage.pathStyle | quote }}}
+            - {name: STORAGE_STS_UNAVAILABLE, value: {{ .Values.storage.stsUnavailable | quote }}}
+            - {name: STORAGE_ROLE_ARN, value: {{ .Values.storage.roleArn | quote }}}
+            - {name: STORAGE_REGION, value: {{ .Values.storage.region | quote }}}
+            - {name: STORAGE_TENANT_ID, value: {{ .Values.storage.tenantId | quote }}}

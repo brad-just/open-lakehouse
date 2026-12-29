@@ -1,0 +1,14 @@
+# Polaris server reads/writes table metadata with static keys from Secret lakehouse-storage (SeaweedFS has no STS).
+storage:
+  secret:
+    name: lakehouse-storage
+    awsAccessKeyId: access-key
+    awsSecretAccessKey: secret-key
+# Without STS the server's own file IO falls back to the AWS SDK default chain, so it needs the standard variables too.
+extraEnv:
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom: {secretKeyRef: {name: lakehouse-storage, key: access-key}}
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom: {secretKeyRef: {name: lakehouse-storage, key: secret-key}}
+  - name: AWS_REGION
+    value: us-east-1

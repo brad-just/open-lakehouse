@@ -16,17 +16,17 @@ dbt/                                  # one dbt project for everything (dbt-trin
 
 | Layer | Written by | Tables | Contents |
 |---|---|---|---|
-| bronze | Airbyte (S3 Data Lake destination → Nessie) | `iceberg.bronze.<pipeline>_<stream>` | Raw records exactly as extracted, plus `_airbyte_*` columns. Append only; never edited by hand. |
+| bronze | Airbyte (S3 Data Lake destination → Polaris) | `iceberg.bronze.<pipeline>_<stream>` | Raw records exactly as extracted, plus `_airbyte_*` columns. Append only; never edited by hand. |
 | silver | dbt | `iceberg.silver.<model>` | Cleaned, typed, de-duplicated (typically "latest `_airbyte_extracted_at` per key"). |
 | gold | dbt | `iceberg.gold.<model>` | Business-facing marts and aggregates, what Superset reads. |
 
-Data goes **straight from the source into Iceberg** (Parquet on the object store, metadata in Nessie). Postgres is used only for service metadata, never as a staging area.
+Data goes **straight from the source into Iceberg** (Parquet on the object store, metadata in Polaris). Postgres is used only for service metadata, never as a staging area.
 
 dbt runs on **Trino** (`dbt-trino`, `iceberg` catalog). Models default to `table` (rebuilt with `CREATE OR REPLACE TABLE`); change a model to `incremental` with `incremental_strategy: merge` and a `unique_key` when a table gets large. Model and column descriptions in `schema.yml` are written to Iceberg as table and column comments (`persist_docs`), so they show up in Trino and Superset. Tests (`unique`, `not_null`, `relationships`, and the repo's `min_rows`) run in the same `dbt build`, and a failing test fails the DAG. Model names are unique across the whole project (dbt enforces it).
 
 ## Two halves, both from code
 
-1. **Airbyte side: Terraform** (`terraform/ingestion`, provider `airbytehq/airbyte`). For each `pipeline.yaml` it creates a source and a connection (manual schedule, prefix `<name>_`), plus one shared `lakehouse-bronze` destination. Run `make ingest-plan` / `make ingest-apply`; it is idempotent. State is local and gitignored; for a team, add a remote `backend` block to `terraform/ingestion/versions.tf`.
+1. **Airbyte side: Terraform** (`terraform/ingestion`, provider `airbytehq/airbyte`). For each `pipeline.yaml` it creates a source and a connection (manual schedule, prefix `<name>_`), plus one shared `lakehouse-bronze` destination. Run `make ingest-plan` / `make ingest-apply`; it is idempotent. Running `terraform` directly instead also needs `TF_VAR_bronze_catalog_client_secret` (the `client-secret` in Secret `airbyte/lakehouse-catalog`), which the make targets read for you. State is local and gitignored; for a team, add a remote `backend` block to `terraform/ingestion/versions.tf`.
 2. **Airflow side: DAG factory** (`dags/pipelines.py`) generates `pipeline_<name>` for every `pipeline.yaml`: `airbyte_sync → dbt_build`. `dbt_build` is a `KubernetesPodOperator` that runs `dbt build --select tag:<name>` in the dbt image (`docker/dbt`, built by `make images`). A git-sync init container checks this repo out into the pod first (same repo and branch as the DAG sync), so a model change is a git push, with no image rebuild. Airflow pulls `dags/` and `pipelines/` from this repo with git-sync (profile key `dags:`; set `branch` to test a feature branch), so a merged pipeline appears in about 30 s with no redeploy. A malformed definition appears as `pipeline_<name>_INVALID` with the reason instead of breaking other DAGs.
 
 Airflow owns the schedule (`schedule:` in `pipeline.yaml`); the Airbyte connection is manual.
@@ -42,4 +42,4 @@ Airflow owns the schedule (`schedule:` in `pipeline.yaml`); the Airbyte connecti
 
 ## Limits of the local profile
 
-An Airbyte sync needs about 4.4 GiB of free schedulable memory (orchestrator 2 GiB, source 1 GiB, destination 1 GiB) on top of the stack; the smoke flow skips itself below that. The S3 Data Lake destination is configured with Nessie's **native** catalog on purpose: via Nessie's Iceberg REST endpoint the connector fails against a custom S3 endpoint (`URI not allowed for signing`). It needs S3-compatible storage, so the `adls` backend is not supported for direct landing yet. Cloud profiles that use AWS S3 work without a custom endpoint.
+An Airbyte sync needs about 4.4 GiB of free schedulable memory (orchestrator 2 GiB, source 1 GiB, destination 1 GiB) on top of the stack; the smoke flow skips itself below that. The S3 Data Lake destination is configured with the **POLARIS** catalog type, authenticating as the `ingest` access level (writes only inside `bronze`). Polaris cannot vend credentials for SeaweedFS (no STS), so the destination uses its own S3 keys. It needs S3-compatible storage, so the `adls` backend is not supported for direct landing yet. Cloud profiles that use AWS S3 work without a custom endpoint.

@@ -2,7 +2,7 @@
   "$defs": {
     "Component": {
       "additionalProperties": false,
-      "description": "One Helm release the platform can deploy.\n\nAttributes:\n    repo: Key into ``Registry.repositories`` (``local`` = ``./charts/<chart>``).\n    chart: Chart name.\n    version: Exact pinned chart version.\n    namespace: Target namespace.\n    enabled: Default on/off; profiles override it.\n    needs: Components that must be ready first (drives deploy order).\n    uses: Backend contracts consumed (selects ``backends/<kind>/<backend>/<name>.yaml.gotmpl``).\n    requires: Only deploy when the selected backends match.\n    postgres_create_db: Grant the in-cluster DB role CREATEDB.\n    timeout: Helm timeout in seconds.",
+      "description": "One Helm release the platform can deploy.\n\nAttributes:\n    repo: Key into ``Registry.repositories`` (``local`` = ``./charts/<chart>``).\n    chart: Chart name.\n    version: Exact pinned chart version.\n    namespace: Target namespace.\n    enabled: Default on/off; profiles override it.\n    needs: Components that must be ready first (drives deploy order).\n    uses: Backend contracts consumed (selects ``backends/<kind>/<backend>/<name>.yaml.gotmpl``).\n    requires: Only deploy when the selected backends match.\n    postgres_create_db: Grant the in-cluster DB role CREATEDB.\n    catalog: Access level to the Iceberg catalog this component gets (see ``lakehouse.polaris``).\n    timeout: Helm timeout in seconds.",
       "properties": {
         "repo": {
           "title": "Repo",
@@ -66,6 +66,23 @@
           ],
           "default": null,
           "title": "Postgrescreatedb"
+        },
+        "catalog": {
+          "anyOf": [
+            {
+              "enum": [
+                "admin",
+                "ingest",
+                "read"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalog"
         },
         "timeout": {
           "anyOf": [

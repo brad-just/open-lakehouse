@@ -70,6 +70,10 @@ jobs:
           helm plugin install https://github.com/databus23/helm-diff --version v3.11.0
           curl -fsSL -o /tmp/hf.tgz https://github.com/helmfile/helmfile/releases/download/v1.9.0/helmfile_1.9.0_linux_amd64.tar.gz
           tar -xzf /tmp/hf.tgz -C /usr/local/bin helmfile
+      # The polaris-init Job runs from the locally built bench image, so it must be in the cluster before deploy.
+      - run: |
+          docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
+          kind load docker-image open-lakehouse/bench:dev --name lakehouse
       - run: helmfile -e ci apply --skip-diff-on-install --suppress-secrets
       - uses: astral-sh/setup-uv@v5
       - run: make smoke PROFILE=ci SMOKE_ARGS='--fast'

@@ -2,7 +2,13 @@ additionalCatalogs:
   iceberg: |
     connector.name=iceberg
     iceberg.catalog.type=rest
-    iceberg.rest-catalog.uri=http://nessie.nessie.svc.cluster.local:19120/iceberg/
+    iceberg.rest-catalog.uri=http://polaris.polaris.svc.cluster.local:8181/api/catalog
+    iceberg.rest-catalog.warehouse=lakehouse
+    iceberg.rest-catalog.security=OAUTH2
+    iceberg.rest-catalog.oauth2.credential=${ENV:CATALOG_CREDENTIAL}
+    iceberg.rest-catalog.oauth2.scope=${ENV:CATALOG_SCOPE}
+    # Clients use their own object-store credentials; the catalog does not vend any.
+    iceberg.rest-catalog.vended-credentials-enabled=false
     fs.native-s3.enabled=true
     s3.endpoint=http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
     s3.path-style-access=true
@@ -14,3 +20,7 @@ env:
     valueFrom: {secretKeyRef: {name: lakehouse-storage, key: access-key}}
   - name: S3_SECRET_KEY
     valueFrom: {secretKeyRef: {name: lakehouse-storage, key: secret-key}}
+  - name: CATALOG_CREDENTIAL
+    valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: credential}}
+  - name: CATALOG_SCOPE
+    valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: scope}}

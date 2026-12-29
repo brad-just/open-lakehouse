@@ -33,6 +33,7 @@ class Component(BaseModel):
         uses: Backend contracts consumed (selects ``backends/<kind>/<backend>/<name>.yaml.gotmpl``).
         requires: Only deploy when the selected backends match.
         postgres_create_db: Grant the in-cluster DB role CREATEDB.
+        catalog: Access level to the Iceberg catalog this component gets (see ``lakehouse.polaris``).
         timeout: Helm timeout in seconds.
     """
 
@@ -47,6 +48,7 @@ class Component(BaseModel):
     uses: list[Literal["storage", "postgres"]] = Field(default_factory=list)
     requires: Requires | None = None
     postgres_create_db: bool | None = Field(default=None, alias="postgresCreateDb")
+    catalog: Literal["admin", "ingest", "read"] | None = None
     timeout: int | None = Field(default=None, ge=60)
 
 

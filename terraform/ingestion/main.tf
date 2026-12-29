@@ -14,7 +14,7 @@ locals {
   }
 }
 
-# Shared bronze destination: Iceberg tables in the Nessie catalog, namespace `bronze`, one table per stream.
+# Shared bronze destination: Iceberg tables in the Polaris catalog, namespace `bronze`, one table per stream.
 resource "airbyte_destination" "bronze" {
   name          = "lakehouse-bronze"
   workspace_id  = var.workspace_id
@@ -26,13 +26,16 @@ resource "airbyte_destination" "bronze" {
       s3_bucket_name     = var.bronze.bucket
       s3_bucket_region   = var.bronze.region
       warehouse_location = var.bronze.warehouse_location
-      main_branch_name   = "main"
-      # The native Nessie catalog is used on purpose: with the Iceberg REST catalog Nessie asks clients to use S3
-      # request signing, which a custom S3 endpoint (SeaweedFS) rejects ("URI not allowed for signing").
+      # Airbyte authenticates to Polaris with the `ingest` access level: it may only write inside the bronze namespace.
       catalog_type = {
-        catalog_type = "NESSIE"
-        server_uri   = var.bronze.nessie_uri
-        namespace    = var.bronze.namespace
+        catalog_type      = "POLARIS"
+        server_uri        = var.bronze.catalog_uri
+        oauth2_server_uri = "${var.bronze.catalog_uri}/v1/oauth/tokens"
+        catalog_name      = var.bronze.catalog_name
+        client_id         = var.bronze.catalog_client_id
+        client_secret     = var.bronze_catalog_client_secret
+        scope             = var.bronze.catalog_scope
+        namespace         = var.bronze.namespace
       }
     },
     var.bronze.s3_endpoint == null ? {} : { s3_endpoint = var.bronze.s3_endpoint },

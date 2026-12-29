@@ -1,0 +1,5 @@
+# Backend-neutral; the storage section comes from backends/storage/<b>/polaris-init.yaml.gotmpl.
+polaris:
+  url: http://polaris.{{ .Values.components.polaris.namespace }}.svc.cluster.local:8181
+catalog:
+  name: lakehouse

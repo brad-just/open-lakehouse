@@ -1,0 +1,7 @@
+# Azure: workload identity on the pod's service account; no static keys.
+# TODO: not verified against a real Azure subscription (service principal vs workload identity for ADLS).
+serviceAccount:
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.identity.clientId | quote }}
+podLabels:
+  azure.workload.identity/use: "true"

@@ -12,7 +12,7 @@ fwd() { # name namespace svc local remote
 }
 echo "Forwarding (Ctrl-C to stop):"
 fwd trino      trino         trino                       8080  8080
-fwd nessie     nessie        nessie                      19120 19120
+fwd polaris    polaris       polaris                     8181  8181
 fwd superset   superset      superset                    8088  8088
 fwd airflow    airflow       airflow-api-server          8081  8080
 fwd airbyte    airbyte       airbyte-airbyte-server-svc  8001  8001

@@ -1,7 +1,0 @@
-catalog:
-  enabled: true
-  iceberg:
-    defaultWarehouse: warehouse
-    warehouses:
-      - name: warehouse
-        location: abfss://{{ .Values.storage.bucket }}@{{ .Values.storage.account }}.dfs.core.windows.net/warehouse/

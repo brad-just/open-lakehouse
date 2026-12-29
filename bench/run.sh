@@ -31,9 +31,10 @@ elif [ "$ENGINE" = spark ]; then
   conf="backends/storage/$BENCH_STORAGE_BACKEND/spark-conf.properties"
   SPARK_STORAGE_CONF=$(grep -vE '^\s*(#|$)' "$conf" | sed -E 's/^([^=]+)=(.*)$/    \1: "\2"/')
   # Static credentials exist only for the in-cluster store; cloud backends use workload identity.
+  catalog_refs='CATALOG_CREDENTIAL: {name: lakehouse-catalog, key: credential}, CATALOG_SCOPE: {name: lakehouse-catalog, key: scope}'
   if [ "$BENCH_STORAGE_BACKEND" = seaweedfs ]; then
-    SPARK_ENV_SECRETS='envSecretKeyRefs: {AWS_ACCESS_KEY_ID: {name: lakehouse-storage, key: access-key}, AWS_SECRET_ACCESS_KEY: {name: lakehouse-storage, key: secret-key}}'
-  else SPARK_ENV_SECRETS='envSecretKeyRefs: {}'; fi
+    SPARK_ENV_SECRETS="envSecretKeyRefs: {AWS_ACCESS_KEY_ID: {name: lakehouse-storage, key: access-key}, AWS_SECRET_ACCESS_KEY: {name: lakehouse-storage, key: secret-key}, $catalog_refs}"
+  else SPARK_ENV_SECRETS="envSecretKeyRefs: {$catalog_refs}"; fi
   export SPARK_STORAGE_CONF SPARK_ENV_SECRETS
   envsubst < bench/k8s/spark-job.yaml.tmpl | kubectl apply -f -
   deadline=$(( $(date +%s) + TIMEOUT ))

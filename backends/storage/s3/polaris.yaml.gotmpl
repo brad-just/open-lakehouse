@@ -1,0 +1,5 @@
+# AWS: the pod's service account assumes an IAM role (IRSA); no static keys.
+# TODO: not verified against a real AWS account.
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: {{ .Values.identity.roleArn | quote }}

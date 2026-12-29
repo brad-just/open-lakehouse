@@ -2,10 +2,21 @@ additionalCatalogs:
   iceberg: |
     connector.name=iceberg
     iceberg.catalog.type=rest
-    iceberg.rest-catalog.uri=http://nessie.nessie.svc.cluster.local:19120/iceberg/
+    iceberg.rest-catalog.uri=http://polaris.polaris.svc.cluster.local:8181/api/catalog
+    iceberg.rest-catalog.warehouse=lakehouse
+    iceberg.rest-catalog.security=OAUTH2
+    iceberg.rest-catalog.oauth2.credential=${ENV:CATALOG_CREDENTIAL}
+    iceberg.rest-catalog.oauth2.scope=${ENV:CATALOG_SCOPE}
+    # Clients use their own object-store credentials; the catalog does not vend any.
+    iceberg.rest-catalog.vended-credentials-enabled=false
     fs.native-s3.enabled=true
     s3.region={{ .Values.storage.region }}
     # Credentials: IRSA via the pod service account (no static keys).
+env:
+  - name: CATALOG_CREDENTIAL
+    valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: credential}}
+  - name: CATALOG_SCOPE
+    valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: scope}}
 serviceAccount:
   create: true
   annotations:

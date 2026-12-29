@@ -1,0 +1,22 @@
+# Rendered by Helmfile: components/polaris-init/values.yaml.gotmpl + backends/storage/<b>/polaris-init.yaml.gotmpl.
+image:
+  # Runs `lakehouse-polaris-init` (package `lakehouse`). Built locally and loaded into kind (make images).
+  tools: open-lakehouse/bench:dev
+  pullPolicy: IfNotPresent
+  # Official Apache image; bootstrap writes the realm's schema and root principal into PostgreSQL.
+  adminTool: apache/polaris-admin-tool:1.10.0
+polaris:
+  url: http://polaris.polaris.svc.cluster.local:8181
+  realm: POLARIS
+catalog:
+  name: lakehouse
+storage:
+  type: S3                  # S3 | AZURE
+  baseLocation: ""
+  endpoint: ""              # object-store endpoint clients are told to use (S3-compatible stores)
+  endpointInternal: ""
+  pathStyle: false
+  stsUnavailable: false     # true = no credential vending (no STS, or not wanted): clients use their own credentials
+  roleArn: ""
+  region: ""
+  tenantId: ""

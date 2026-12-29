@@ -1,0 +1,9 @@
+# SeaweedFS speaks S3 but has no STS, so Polaris cannot vend scoped credentials: every client keeps using its own keys.
+storage:
+  type: S3
+  baseLocation: s3://{{ .Values.storage.bucket }}/warehouse
+  endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+  endpointInternal: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+  pathStyle: true
+  stsUnavailable: true
+  region: us-east-1

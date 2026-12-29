@@ -85,7 +85,7 @@ locals {
   workload_service_accounts = {
     spark            = "spark-operator:spark"
     trino            = "trino:trino"
-    nessie           = "nessie:nessie"
+    polaris          = "polaris:polaris"
     external-secrets = "external-secrets:external-secrets"
   }
 }

@@ -33,6 +33,10 @@ else
   s3_endpoint=""; keys=""   # real S3: endpoint default, workload identity instead of static keys
 fi
 
+# Airbyte writes bronze as the `ingest` access level of the Polaris catalog (Secret lakehouse-catalog in its namespace).
+TF_VAR_bronze_catalog_client_secret=$(kubectl -n airbyte get secret lakehouse-catalog -o jsonpath='{.data.client-secret}' | base64 -d)
+export TF_VAR_bronze_catalog_client_secret
+
 cat > "$TF/local.auto.tfvars.json" <<JSON
 {
   "airbyte_server_url": "http://localhost:$PORT/api/public/v1",
@@ -42,7 +46,7 @@ cat > "$TF/local.auto.tfvars.json" <<JSON
     $keys
     "bucket": "$bucket",
     "warehouse_location": "s3://$bucket/warehouse/",
-    "nessie_uri": "http://nessie.nessie.svc.cluster.local:19120/api/v2"
+    "catalog_uri": "http://polaris.polaris.svc.cluster.local:8181/api/catalog"
   }
 }
 JSON
