@@ -15,7 +15,7 @@
 | superset | apache/superset | postgres | Bundled Redis |
 | observability | kube-prometheus-stack | — | Optional, off by default |
 
-`polaris-init` runs from the locally built `open-lakehouse/bench:dev` image: run `make images load-images` before the first `make up` (`make quickstart` does). Cloud profiles need that image in a registry and `image` overridden in the `polaris-init` values (not yet done).
+`polaris-init` runs from the locally built `open-lakehouse/bench:dev` image: run `make images load-images` before the first `make up` (`make quickstart` does). Cloud profiles need that image in a registry and `image.tools` set in `profiles/<env>/values/polaris-init.yaml.gotmpl`; `make up` refuses to deploy them without it (`scripts/preflight.py`).
 
 Version coupling to watch: Iceberg runtime (Spark image) ↔ Polaris server ↔ Trino's Iceberg connector.
 

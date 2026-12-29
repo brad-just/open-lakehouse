@@ -26,7 +26,9 @@ spec:
             - {name: ROOT_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-root, key: client-secret}}}
             - {name: DB_URL, valueFrom: {secretKeyRef: {name: polaris-db, key: jdbc-url}}}
             - {name: POLARIS_PERSISTENCE_TYPE, value: relational-jdbc}
-            - {name: QUARKUS_DATASOURCE_JDBC_URL, value: "$(DB_URL){{ .Values.postgres.schemaParam }}"}
+            - {name: QUARKUS_DATASOURCE_JDBC_URL, value: "$(DB_URL)"}
+            # Same schema as the server. A JVM property, so it works whether or not the URL already has parameters.
+            - {name: JAVA_OPTS_APPEND, value: "-Dquarkus.datasource.jdbc.additional-jdbc-properties.currentSchema=public"}
             - {name: QUARKUS_DATASOURCE_USERNAME, valueFrom: {secretKeyRef: {name: polaris-db, key: username}}}
             - {name: QUARKUS_DATASOURCE_PASSWORD, valueFrom: {secretKeyRef: {name: polaris-db, key: password}}}
       containers:

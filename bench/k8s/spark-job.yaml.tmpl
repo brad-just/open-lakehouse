@@ -18,6 +18,8 @@ spec:
     spark.sql.catalog.lakehouse.type: rest
     spark.sql.catalog.lakehouse.uri: http://polaris.polaris.svc.cluster.local:8181/api/catalog
     spark.sql.catalog.lakehouse.warehouse: lakehouse
+    # Spark's default pattern misses "credential", which would show the catalog secret in the UI and logs.
+    spark.redaction.regex: "(?i)secret|password|token|access[.]?key|credential"
     # credential + scope are added in spark_runner.py from CATALOG_CREDENTIAL / CATALOG_SCOPE (never written to the CRD)
 ${SPARK_STORAGE_CONF}
   driver:

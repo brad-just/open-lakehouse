@@ -54,7 +54,7 @@ variable "bronze_secret_access_key" {
 }
 
 variable "bronze_catalog_client_secret" {
-  description = "OAuth client secret of the Polaris `ingest` principal (TF_VAR_bronze_catalog_client_secret; Secret polaris/polaris-principals, key ingest-client-secret)."
+  description = "OAuth client secret of the Polaris `ingest` principal (TF_VAR_bronze_catalog_client_secret; Secret polaris/polaris-principals, key ingest-client-secret). No default: `make ingest-apply` supplies it; a direct `terraform plan` must export it."
   type        = string
   sensitive   = true
 }

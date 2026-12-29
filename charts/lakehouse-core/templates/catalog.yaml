@@ -44,8 +44,13 @@ stringData:
 {{- end }}
 {{- $seen := dict }}
 {{- range .Values.consumers }}
-{{- if and .catalog (not (hasKey $seen .namespace)) }}
-{{- $_ := set $seen .namespace true }}
+{{- if .catalog }}
+{{- /* One Secret per namespace, so components sharing a namespace must ask for the same level. */}}
+{{- if and (hasKey $seen .namespace) (ne (index $seen .namespace) .catalog) }}
+{{- fail (printf "namespace %s declares catalog levels %s and %s; use one level or separate namespaces" .namespace (index $seen .namespace) .catalog) }}
+{{- end }}
+{{- if not (hasKey $seen .namespace) }}
+{{- $_ := set $seen .namespace .catalog }}
 {{- $level := .catalog }}
 {{- $id := printf "lakehouse-%s" $level }}
 {{- $secret := index $secrets $level }}
@@ -65,6 +70,7 @@ stringData:
   client-secret: {{ $secret | quote }}
   credential: {{ printf "%s:%s" $id $secret | quote }}
   scope: {{ printf "PRINCIPAL_ROLE:lakehouse-%s" $level | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

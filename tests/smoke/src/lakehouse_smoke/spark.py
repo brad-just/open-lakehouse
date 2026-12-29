@@ -61,6 +61,8 @@ def run_spark_smoke(run_id: str, ns: str, timeout: int = 420) -> None:
         "spark.sql.catalog.lakehouse.type": "rest",
         "spark.sql.catalog.lakehouse.uri": "http://polaris.polaris.svc.cluster.local:8181/api/catalog",
         "spark.sql.catalog.lakehouse.warehouse": "lakehouse",
+        # Spark's default pattern misses "credential", which would show the catalog secret in the UI and logs.
+        "spark.redaction.regex": "(?i)secret|password|token|access[.]?key|credential",
         **_storage_conf(),
     }
     app = {

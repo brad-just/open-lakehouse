@@ -3,5 +3,3 @@ polaris:
   url: http://polaris.{{ .Values.components.polaris.namespace }}.svc.cluster.local:8181
 catalog:
   name: lakehouse
-postgres:
-  schemaParam: {{ if eq .Values.postgres.backend "in-cluster" }}"?currentSchema=public"{{ else }}"&currentSchema=public"{{ end }}
