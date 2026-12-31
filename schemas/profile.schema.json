@@ -147,10 +147,27 @@
       ],
       "title": "StorageChoice",
       "type": "object"
+    },
+    "StreamingChoice": {
+      "additionalProperties": true,
+      "description": "Kafka backend and its settings; ``none`` deploys no streaming component.",
+      "properties": {
+        "backend": {
+          "default": "none",
+          "enum": [
+            "none",
+            "strimzi"
+          ],
+          "title": "Backend",
+          "type": "string"
+        }
+      },
+      "title": "StreamingChoice",
+      "type": "object"
     }
   },
   "additionalProperties": true,
-  "description": "A deployment profile.\n\nAttributes:\n    storage: Object storage backend.\n    postgres: PostgreSQL backend.\n    secrets: Secrets backend.\n    sizing: Resource sizing class.\n    components: Per-component overrides, keyed by component name.\n    dags: Git-sync settings for Airflow.\n    dbt: dbt pod image settings.",
+  "description": "A deployment profile.\n\nAttributes:\n    storage: Object storage backend.\n    postgres: PostgreSQL backend.\n    secrets: Secrets backend.\n    streaming: Kafka backend; streaming is off when the key is absent.\n    sizing: Resource sizing class.\n    components: Per-component overrides, keyed by component name.\n    dags: Git-sync settings for Airflow.\n    dbt: dbt pod image settings.",
   "properties": {
     "storage": {
       "$ref": "#/$defs/StorageChoice"
@@ -160,6 +177,12 @@
     },
     "secrets": {
       "$ref": "#/$defs/SecretsChoice"
+    },
+    "streaming": {
+      "$ref": "#/$defs/StreamingChoice",
+      "default": {
+        "backend": "none"
+      }
     },
     "sizing": {
       "anyOf": [

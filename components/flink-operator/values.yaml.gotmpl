@@ -1,0 +1,4 @@
+# Chart: apache flink-kubernetes-operator. No session cluster: each stream is its own FlinkDeployment.
+watchNamespaces: [lakehouse-bench]   # where jobs may run; the chart creates their ServiceAccount `flink` here
+webhook:
+  create: false   # needs cert-manager; the operator still validates each FlinkDeployment

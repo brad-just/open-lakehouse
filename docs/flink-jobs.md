@@ -2,7 +2,7 @@
 
 A stream is a directory under `streaming/`, the way a batch pipeline is a directory under `pipelines/`. You write no Python and no DDL: the shared runner (`src/lakehouse/streaming/job.py`) does the rest. Design and rules: [streaming.md](streaming.md).
 
-> **Status:** jobs run on a **local demo stack** only (`streaming/dev`: one unauthenticated broker, an in-memory registry, `lakehouse-bench`). The platform components are [roadmap phase 1](streaming.md#roadmap). Run end to end on 2026-12-30: the job started and the three streaming smoke checks passed.
+> **Status:** jobs run on the `local` profile, on the platform's Kafka, schema registry and Flink operator. `make stream-up` starts them until the job chart ([phase 2](streaming.md#roadmap)).
 
 ## Batch and streaming side by side
 
@@ -17,7 +17,7 @@ A stream is a directory under `streaming/`, the way a batch pipeline is a direct
 
 ## Run the demo
 
-Needs the local platform (`make up PROFILE=local`). The 12 GB VM cannot hold the job next to Airbyte, Airflow and Superset: scale them to 0 first (see `CLAUDE.local.md`) and restore them afterwards.
+Needs the local platform with `streaming.backend: strimzi` (the `local` default). The 12 GB VM cannot hold a job next to Airbyte, Airflow and Superset: scale them to 0 first (see `CLAUDE.local.md`) and restore them afterwards.
 
 ```bash
 make stream-up NAME=purchases_demo
@@ -37,13 +37,13 @@ Rows appear once per checkpoint (10 s). Duplicates that the producer sends are k
 cd tests/smoke && uv run pytest tests/test_40_streaming.py
 ```
 
-The checks skip when no stream is deployed.
+The job checks skip when no stream is deployed.
 
 ```bash
 make stream-down NAME=purchases_demo
 ```
 
-`stream-down` removes the job, broker, registry and operator. The Iceberg table and checkpoints stay.
+`stream-down` removes the job. Its topics, Iceberg table, checkpoints and registered schema stay.
 
 ## Add your own stream
 
@@ -64,14 +64,14 @@ make stream-down NAME=purchases_demo
 
 The sink table is created from the columns `bronze.sql` selects, marked `lakehouse.maintenance.class=streaming` so [maintenance](maintenance.md) compacts it hourly.
 
-`make stream-send` produces synthetic **purchases**, so it fits only a schema with those fields. For another schema, publish from your own producer in the Confluent wire format (a zero byte, the 4-byte schema id, the Avro body) to `dev-kafka:9092`, with the schema registered as `<topic>-value`.
+`make stream-send` produces synthetic **purchases**, so it fits only a schema with those fields. For another schema, publish from your own producer in the Confluent wire format (a zero byte, the 4-byte schema id, the Avro body) with the settings in Secret `lakehouse-streaming`, and the schema registered as `<topic>-value`.
 
 ## Rules for the SQL
 
 - Keep bronze as delivered: add columns, convert types, but do not filter or de-duplicate.
 - Stateless only. Joins, aggregations and windows need state, TTLs and upgrade testing that the runner does not provide yet.
-- **Changing columns is not handled.** The table is created once (`CREATE TABLE IF NOT EXISTS`), so a changed `SELECT` fails against the old table. On the demo stack, drop the table. Adding columns in place is phase 2 work.
-- A restart from `make stream-up` is stateless: the job reads the topic from the earliest offset again. It is safe on the demo stack only because the broker is recreated with it; if the topic survives, rows are written twice.
+- **Changing columns is not handled.** The table is created once (`CREATE TABLE IF NOT EXISTS`), so a changed `SELECT` fails against the old table. Locally, drop the table. Adding columns in place is phase 2 work.
+- `make stream-up` recreates the job without its Flink state. It continues from the offsets committed at the last checkpoint, so stopping it between a commit to Iceberg and one to Kafka can repeat a few rows. Upgrades that keep state are phase 2.
 
 ## When it does not work
 
@@ -82,4 +82,4 @@ The sink table is created from the columns `bronze.sql` selects, marked `lakehou
 | No rows | Records in the `.dlq` topic mean they were not framed Avro, or their schema id is unknown |
 | `make validate` fails on `streams` | The message names the file and the problem |
 
-The runner turns off PyFlink's environment logging, which would otherwise print the catalog credential. Keep that setting in anything that replaces the demo stack.
+The deployment turns off PyFlink's environment logging, which would otherwise print the catalog and Kafka credentials. Keep that setting in the job chart.

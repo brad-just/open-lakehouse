@@ -24,9 +24,14 @@ catalog:
   namespace: polaris
   service: http://polaris.polaris.svc.cluster.local:8181
   name: lakehouse
+# Streaming contract (Secret lakehouse-streaming).
+streaming:
+  backend: none         # none | strimzi
+  kafkaNamespace: kafka
+  registryUrl: http://schema-registry.schema-registry.svc.cluster.local:8080/apis/ccompat/v7
 # Table maintenance: set to Airflow's namespace to let its tasks submit the Spark job.
 maintenance:
   airflowNamespace: ""
 # Components that consume contracts; generated from components/registry.yaml `uses:` and `catalog:`.
 consumers: []
-# - {name: trino, namespace: trino, postgres: false, storage: true, catalog: admin}
+# - {name: trino, namespace: trino, postgres: false, storage: true, streaming: false, catalog: admin}

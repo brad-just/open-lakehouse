@@ -47,8 +47,8 @@ make status                         # releases + any unhealthy pods
 - **Airbyte**: logs/state use the in-cluster object store; sync data goes straight to Iceberg through Polaris.
 - **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Polaris catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
 
-## Stream processing (planned)
-Kafka and Flink are not part of the platform yet. The design, layer patterns, rules and phased roadmap are in [docs/streaming.md](docs/streaming.md); a local demo job and how to write your own are in [docs/flink-jobs.md](docs/flink-jobs.md).
+## Stream processing
+Set `streaming.backend: strimzi` in a profile to add Kafka, a schema registry and the Flink operator (on in `local`, off elsewhere). Design, rules and roadmap: [docs/streaming.md](docs/streaming.md). Demo job and how to write your own: [docs/flink-jobs.md](docs/flink-jobs.md).
 
 `make events ARGS='--count 5 --rate 0'` prints synthetic purchase events for testing (add `--bootstrap-servers` for Kafka). Airflow DAGs compact and expire every Iceberg table ([docs/maintenance.md](docs/maintenance.md)).
 

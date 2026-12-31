@@ -37,7 +37,8 @@
           "items": {
             "enum": [
               "storage",
-              "postgres"
+              "postgres",
+              "streaming"
             ],
             "type": "string"
           },
@@ -131,6 +132,13 @@
             "type": "string"
           },
           "title": "Secrets",
+          "type": "array"
+        },
+        "streaming": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Streaming",
           "type": "array"
         }
       },

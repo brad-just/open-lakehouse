@@ -64,6 +64,20 @@ def test_storage_contract(comp):
     assert {"endpoint", "bucket"} <= set(s)
 
 
+@pytest.mark.component("kafka")
+def test_streaming_contract():
+    """Jobs find the broker, their own credentials and the registry in Secret lakehouse-streaming."""
+    s = env.wait_for(lambda: env.secret("lakehouse-bench", "lakehouse-streaming"), what="lakehouse-streaming")
+    assert set(s) >= {
+        "bootstrap-servers",
+        "security-protocol",
+        "sasl-mechanism",
+        "username",
+        "password",
+        "registry-url",
+    }
+
+
 @pytest.mark.component("seaweedfs")
 def test_s3_roundtrip(run_id):
     s = env.secret(env.namespace("polaris"), "lakehouse-storage")

@@ -5,12 +5,12 @@ description: Add or change a streaming job (Kafka topic processed by Flink into 
 # Add a streaming job
 
 Read `docs/streaming.md` first. Its rules (S1–S12) and roadmap are the source of truth; this skill is the procedure.
-The file format and the local demo stack are in `docs/flink-jobs.md`; `streaming/purchases_demo` is the example to copy.
-Until phase 1, jobs run on that demo stack only (kind).
+The file format and how to run a job are in `docs/flink-jobs.md`; `streaming/purchases_demo` is the example to copy.
+Until the job chart (phase 2), start jobs with `make stream-up NAME=<name>` on the `local` profile.
 
 ## 1. Find the current phase
-Check `components/registry.yaml` for `kafka` and `flink-operator`, and the repo for `streaming/` and `src/lakehouse/streaming`.
-If they are missing, **the platform cannot run a stream yet**. Say so, and work on the earliest unfinished roadmap phase
+Read the roadmap table in `docs/streaming.md`; phases marked done are built. The target profile must set `streaming.backend`.
+If it does not, **its cluster cannot run a stream**: say so. For platform work, continue with the earliest unfinished phase
 (use `add-component` for registry entries, `add-backend` for broker backends). Never hand-write a `FlinkDeployment` as a shortcut.
 
 ## 2. Decide the layer

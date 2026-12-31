@@ -17,22 +17,34 @@ catalog:
   namespace: {{ .Values.components.polaris.namespace }}
   service: http://polaris.{{ .Values.components.polaris.namespace }}.svc.cluster.local:8181
   name: lakehouse
+{{- $streaming := dig "streaming" "backend" "none" .Values }}
+streaming:
+  backend: {{ $streaming }}
+  kafkaNamespace: {{ .Values.components.kafka.namespace }}
+  registryUrl: http://schema-registry.{{ (index .Values.components "schema-registry").namespace }}.svc.cluster.local:8080/apis/ccompat/v7
 maintenance:
   airflowNamespace: {{ if and (hasKey .Values.components "airflow") (hasKey .Values.components "spark-operator") }}{{ .Values.components.airflow.namespace }}{{ else }}""{{ end }}
 consumers:
-  - name: bench          # benchmark Jobs read object-store and catalog credentials from here
+  - name: bench          # benchmark, maintenance and stream jobs read their credentials from here
     namespace: lakehouse-bench
     postgres: false
     storage: true
     catalog: admin
+    streaming: {{ ne $streaming "none" }}
 {{- range $name, $c := .Values.components }}
 {{- $uses := dig "uses" (list) $c }}
-{{- if or $uses (dig "catalog" "" $c) }}
+{{- /* A component whose required backend is not selected is never deployed, so it needs no namespace, database or Secret. */}}
+{{- $possible := true }}
+{{- range $kind, $allowed := (dig "requires" (dict) $c) }}
+{{- if not (has (dig $kind "backend" "none" $.Values) $allowed) }}{{ $possible = false }}{{ end }}
+{{- end }}
+{{- if and $possible (or $uses (dig "catalog" "" $c)) }}
   - name: {{ $name }}
     namespace: {{ $c.namespace }}
     postgres: {{ has "postgres" $uses }}
     storage: {{ has "storage" $uses }}
     createdb: {{ dig "postgresCreateDb" false $c }}
     catalog: {{ dig "catalog" "" $c | quote }}
+    streaming: {{ has "streaming" $uses }}
 {{- end }}
 {{- end }}

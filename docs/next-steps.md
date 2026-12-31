@@ -3,21 +3,14 @@
 _Updated 2026-12-30._
 
 ## Start here
-The maintenance job, streaming design, demo stream (run on the local cluster 2026-12-30) and guide are on `feat/streaming-flink`.
+Paused 2026-12-30 with the cluster stopped. Phase 1 and table maintenance are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). After [resuming](#resume-the-local-environment), in order:
 
-1. Review and merge the streaming PR. After the merge, preview maintenance with `--plan` before unpausing its DAGs.
-2. Confirm Apicurio with Avro, then start [roadmap phase 1](streaming.md#roadmap).
-3. Leftovers of the phase 0 spike in the local cluster: its Kafka, registry and operator are still installed (the demo reuses the operator). To remove them:
-   ```bash
-   kubectl -n lakehouse-bench delete deploy,svc spike-kafka spike-registry
-   ```
-   ```bash
-   helm uninstall flink-operator -n flink-spike-operator
-   ```
-   ```bash
-   kubectl delete namespace flink-spike-operator
-   ```
-   Also drop `iceberg.flink_spike.purchases` and its schema in Trino, if present.
+1. **Make hourly maintenance fit next to a stream.** Its Spark executor stayed `Pending` (93% of memory requested, with Airbyte, Airflow and Superset at 0). Options: run small modes on the driver alone, shrink the requests on `local`, or give the VM more memory. Then rerun it while `make stream-send` is publishing, and check that the file count drops and no rows change.
+2. **Check that the platform fits with streaming on**: about 2 GB was free with everything but Superset running. If Airbyte syncs no longer fit, turn `streaming.backend` off in `local` by default.
+3. **Check the `maintenance_weekly` run** started on 2026-12-30 (it only lists orphan files).
+4. **Finish the cleanup**: the two failed `pipeline-faker-demo-airbyte-sync-*` pods in `airflow`; the six finished `bench-*` SparkApplications in `lakehouse-bench` (results are in `bench/results/`); tables `smoke_e7c9ea62.t` and `smoke_8da3dab7.t` with their schemas; `s3://lakehouse/flink/spike/`. The empty namespaces `flink-spike-operator`, `minio` and `nessie` must be deleted by a person.
+5. **Merge the PR, then point Airflow back at `main`.** The local release follows the feature branch, because `main` has no maintenance DAGs yet. After the merge, `make up COMPONENT=airflow` switches it back. Running `make up` *before* the merge also switches it, which removes the maintenance DAGs; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
+6. **[Phase 2](streaming.md#roadmap)**: the job chart (state kept across upgrades, HA, one Kafka user per job, catalog level `ingest`), schema registration at deploy, and checks S1–S4, S7, S12.
 
 ## Where things stand
 
@@ -48,8 +41,8 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 5. **Airbyte sizing**: sync pods request ~4 GiB regardless of `JOB_MAIN_CONTAINER_*`; find the supported way to shrink the orchestrator/connector requests.
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
-8. **Stream processing**: design proposed in [streaming.md](streaming.md). Phase 0 spike and the demo stream pass on `local`; next is phase 1. Performance accepted; options for slow recovery are in the spike results.
-9. **Table maintenance for all tables**: built ([maintenance.md](maintenance.md)). After merge: preview with `--plan`, then unpause the `maintenance_*` DAGs. Spark compaction and snapshot expiry through Polaris work on `local` (2026-12-28); orphan file removal and maintenance alongside a live writer are untested.
+8. **Stream processing**: phase 1 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication, per-job Kafka users.
+9. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: the hourly run beside a stream, orphan deletion, alerts.
 
 ## Debugging cheat-sheet
 

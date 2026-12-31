@@ -19,17 +19,17 @@ from pyflink.table.udf import ScalarFunction, udf
 
 from lakehouse.models.stream import MODEL_FILE, StreamSpec
 from lakehouse.streaming.avro import Decoder, columns
+from lakehouse.streaming.connection import KafkaConnection
 from lakehouse.streaming.registry_client import SchemaRegistry
 
 log = logging.getLogger(__name__)
 
 
 class JobSettings(BaseModel):
-    """Endpoints and credentials, from the environment."""
+    """Registry, catalog and storage endpoints, from the environment."""
 
     model_config = ConfigDict(frozen=True)
 
-    KAFKA_BOOTSTRAP: str
     SCHEMA_REGISTRY_URL: str
     CATALOG_URI: str
     CATALOG_CREDENTIAL: str
@@ -66,12 +66,17 @@ def _data_type(name: str) -> Any:
     return getattr(DataTypes, name)()
 
 
-def run(stream_dir: Path, settings: JobSettings) -> None:
+def _with(options: dict[str, str]) -> str:
+    return ", ".join("'{}'='{}'".format(key, value.replace("'", "''")) for key, value in options.items())
+
+
+def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) -> None:
     """Create the sink table if needed and submit the job.
 
     Args:
         stream_dir: The stream's directory.
-        settings: Endpoints and credentials.
+        settings: Catalog, registry and storage endpoints.
+        connection: Kafka broker and credentials.
     """
     spec = StreamSpec.from_file(stream_dir / "stream.yaml")
     fields = columns(json.loads((stream_dir / spec.source.schema_file).read_text(encoding="utf-8")))
@@ -91,14 +96,16 @@ def run(stream_dir: Path, settings: JobSettings) -> None:
           'io-impl'='org.apache.iceberg.aws.s3.S3FileIO', 'client.region'='us-east-1',
           's3.endpoint'='{settings.S3_ENDPOINT}', 's3.path-style-access'='true')
     """)
-    kafka = f"'connector'='kafka', 'properties.bootstrap.servers'='{settings.KAFKA_BOOTSTRAP}', 'format'='raw'"
+    kafka = _with({"connector": "kafka", "format": "raw", **connection.flink_options()})
+    # Offsets are committed to the group at each checkpoint, so a job recreated without its Flink state carries on where
+    # it stopped instead of writing the whole topic again. Restarts within a job use the checkpoint itself.
     table_env.execute_sql(f"""
         CREATE TEMPORARY TABLE source (
           val BYTES,
           kafka_partition INT METADATA FROM 'partition' VIRTUAL,
           kafka_offset BIGINT METADATA FROM 'offset' VIRTUAL)
         WITH ({kafka}, 'topic'='{spec.source.topic}', 'properties.group.id'='flink-{spec.job_name}',
-              'scan.startup.mode'='earliest-offset')
+              'scan.startup.mode'='group-offsets', 'properties.auto.offset.reset'='earliest')
     """)
     table_env.execute_sql(
         f"CREATE TEMPORARY TABLE dead_letters (val BYTES) WITH ({kafka}, 'topic'='{spec.source.dead_letter_topic}')"
@@ -133,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run one stream.")
     parser.add_argument("--stream", type=Path, required=True, help="directory with stream.yaml")
     args = parser.parse_args(argv)
-    run(args.stream, JobSettings.from_env())
+    run(args.stream, JobSettings.from_env(), KafkaConnection.from_env())
 
 
 if __name__ == "__main__":

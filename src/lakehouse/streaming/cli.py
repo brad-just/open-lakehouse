@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 import uuid
@@ -58,18 +59,26 @@ def parse_settings(argv: Sequence[str]) -> PublishSettings:
     parser = argparse.ArgumentParser(prog="lakehouse-events", description="Publish synthetic purchase events.")
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--rate", type=float, default=10.0, help="records per second, 0 = unlimited")
-    parser.add_argument("--bootstrap-servers", help="Kafka brokers; omit to print to stdout")
+    parser.add_argument(
+        "--bootstrap-servers",
+        default=os.environ.get("KAFKA_BOOTSTRAP_SERVERS"),
+        help="Kafka brokers, default $KAFKA_BOOTSTRAP_SERVERS; without either, print to stdout",
+    )
     parser.add_argument("--topic", default="events.purchases")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--run-id", default=uuid.uuid4().hex[:8])
     parser.add_argument("--duplicate-rate", type=float, default=0.0)
     parser.add_argument("--late-rate", type=float, default=0.0)
     parser.add_argument("--malformed-rate", type=float, default=0.0)
-    parser.add_argument("--registry-url", help="send Avro, registering --schema here")
-    parser.add_argument("--schema", type=Path, help="Avro schema file (needs --registry-url)")
+    parser.add_argument(
+        "--registry-url",
+        default=os.environ.get("SCHEMA_REGISTRY_URL"),
+        help="where --schema is registered, default $SCHEMA_REGISTRY_URL",
+    )
+    parser.add_argument("--schema", type=Path, help="Avro schema file: send Avro instead of JSON (needs a registry)")
     args = parser.parse_args(argv)
-    if bool(args.registry_url) != bool(args.schema):
-        parser.error("--registry-url and --schema go together")
+    if args.schema and not args.registry_url:
+        parser.error("--schema needs --registry-url")
     return PublishSettings(
         registry_url=args.registry_url,
         schema_path=args.schema,
@@ -93,7 +102,10 @@ def _sink(settings: PublishSettings) -> EventSink:
     # Imported here so printing events needs no Kafka client (it comes with the `streaming` extra).
     from confluent_kafka import Producer
 
-    producer = Producer({"bootstrap.servers": settings.bootstrap_servers, "enable.idempotence": True})
+    from lakehouse.streaming.connection import KafkaConnection
+
+    connection = KafkaConnection.from_env(bootstrap_servers=settings.bootstrap_servers)
+    producer = Producer({**connection.client_config(), "enable.idempotence": True})
     return KafkaSink(producer, settings.topic)
 
 

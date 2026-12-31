@@ -82,6 +82,7 @@ def test_kafka_sink_reports_failed_deliveries() -> None:
         sink.close()
 
 
-def test_cli_defaults_to_stdout() -> None:
+def test_cli_defaults_to_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
     settings = parse_settings(["--count", "5"])
     assert settings.bootstrap_servers is None and settings.topic == "events.purchases"

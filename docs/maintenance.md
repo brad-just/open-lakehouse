@@ -1,6 +1,6 @@
 # Iceberg table maintenance
 
-**Status: built, not yet running on a schedule.** It covers **every Iceberg table in the catalog**: batch (`bronze` from Airbyte, `silver` and `gold` from dbt, demo, upload and benchmark tables) and streaming. It does not depend on the streaming work and can be built first.
+**Status: running on `local` since 2026-12-30**, all three DAGs. It covers **every Iceberg table in the catalog**: batch (`bronze` from Airbyte, `silver` and `gold` from dbt, demo, upload and benchmark tables) and streaming.
 
 ## How it runs
 Scheduled Spark jobs from Airflow on the existing `spark-operator`, with the `admin` catalog level, separate from whatever writes the tables.
@@ -47,7 +47,11 @@ On `local` (Spark with Iceberg 1.12.0, Polaris 1.10.0, SeaweedFS), 2026-12-29:
 - A `daily --plan` run found 51 tables with no failures.
 - The DAG's task code ran from an Airflow pod with the `airflow-worker` service account (`hourly`, which skips batch tables).
 
-Not tested: a scheduled DAG run (Airflow reads DAGs from `main`), maintenance for real across all tables, streaming tables, deleting orphan files, cloud storage, and running while another engine writes.
+- First real `daily` run from the DAG, 2026-12-30: success. The row counts compared (four large tables) were unchanged. The one table inspected kept its 5 snapshots, so **scheduled expiry has not yet been seen to remove anything**.
+
+**Not working yet:** the `hourly` run next to a live stream on the 12 GB VM. Its executor stays `Pending` for lack of memory.
+
+Not tested: compaction of a streaming table by the DAG, the result of the `weekly` run, deleting orphan files, cloud storage.
 
 ## Alternative considered
 Flink can compact and expire inside the ingestion job (`table.exec.iceberg.use-v2-sink`, `flink-maintenance.*`). Not chosen: Iceberg calls that sink experimental, it shares the job's resources and it covers only streamed tables. Never run both on one table.

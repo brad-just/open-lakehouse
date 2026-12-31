@@ -38,9 +38,9 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 ## Table maintenance (`docs/maintenance.md`)
 Every Iceberg table is covered, found by listing the catalog. A table opts out only through its own properties.
 
-## Streaming (planned: read `docs/streaming.md` before any Kafka or Flink work)
-A job is a directory under `streaming/` (`docs/flink-jobs.md`); until phase 1 it runs only on the local demo stack.
-Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Nothing is deployed yet; build it in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
+## Streaming (read `docs/streaming.md` before any Kafka or Flink work)
+A job is a directory under `streaming/` (`docs/flink-jobs.md`). Kafka, registry and Flink operator deploy only with `streaming.backend: strimzi`; until the job chart (phase 2) `make stream-up` starts jobs, on kind only.
+Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Build in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
 - One writer per table (S1). Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
 - Append-only, with a declared schema and a dead-letter topic (S2, S7, S8).
 - Flink, Iceberg runtime, Kafka connector and operator versions move together (S12). Verify compatibility; do not guess.
@@ -65,6 +65,6 @@ Apply to every new Python component and to any file you substantially change. Th
 
 ## Where things live
 `components/` registry + per-component values · `backends/` per-backend values · `profiles/` env selection + sizing · `charts/lakehouse-core/` contract chart ·
-`terraform/modules/{azure,aws}` cloud backends · `streaming/` stream jobs (planned) · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
+`terraform/modules/{azure,aws}` cloud backends · `streaming/` stream jobs · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
 
 Claude Code users: skills in `.claude/skills/`, commands in `.claude/commands/` (`/up`, `/down`, `/doctor`, `/bench`).

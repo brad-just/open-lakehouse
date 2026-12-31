@@ -1,0 +1,25 @@
+{{- range .Values.users }}
+---
+# TODO: phase 2 gives each stream job its own user, limited to its topics and consumer group (rule S11).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: {{ . }}
+  labels:
+    strimzi.io/cluster: {{ $.Values.clusterName }}
+spec:
+  authentication:
+    type: scram-sha-512
+    password:
+      valueFrom:
+        secretKeyRef:
+          name: {{ . }}-kafka-password
+          key: password
+  authorization:
+    type: simple
+    acls:
+      - resource: {type: topic, name: "*", patternType: literal}
+        operations: [Create, Delete, Describe, DescribeConfigs, Read, Write]
+      - resource: {type: group, name: "*", patternType: literal}
+        operations: [Describe, Read]
+{{- end }}

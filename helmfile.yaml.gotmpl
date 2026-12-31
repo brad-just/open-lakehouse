@@ -34,9 +34,9 @@ repositories:
 {{- $on := dict }}
 {{- range $name, $c := .Values.components }}
 {{- $enabled := $c.enabled }}
-{{- $r_storage := dig "requires" "storage" (list) $c }}{{ if and $r_storage (not (has $.Values.storage.backend $r_storage)) }}{{ $enabled = false }}{{ end }}
-{{- $r_postgres := dig "requires" "postgres" (list) $c }}{{ if and $r_postgres (not (has $.Values.postgres.backend $r_postgres)) }}{{ $enabled = false }}{{ end }}
-{{- $r_secrets := dig "requires" "secrets" (list) $c }}{{ if and $r_secrets (not (has $.Values.secrets.backend $r_secrets)) }}{{ $enabled = false }}{{ end }}
+{{- range $kind, $allowed := (dig "requires" (dict) $c) }}
+{{- if not (has (dig $kind "backend" "none" $.Values) $allowed) }}{{ $enabled = false }}{{ end }}
+{{- end }}
 {{- $_ := set $on $name $enabled }}
 {{- end }}
 
@@ -63,7 +63,7 @@ releases:
     values:
       - components/{{ $name }}/values.yaml.gotmpl
 {{- range $kind := (dig "uses" (list) $c) }}
-      - backends/{{ $kind }}/{{ index $.Values $kind "backend" }}/{{ $name }}.yaml.gotmpl
+      - backends/{{ $kind }}/{{ dig $kind "backend" "none" $.Values }}/{{ $name }}.yaml.gotmpl
 {{- end }}
       - profiles/{{ $.Environment.Name }}/values/{{ $name }}.yaml.gotmpl
 {{- end }}

@@ -1,0 +1,12 @@
+# Rendered by Helmfile: components/kafka/values.yaml.gotmpl + profiles/<env>/values/kafka.yaml.gotmpl.
+clusterName: lakehouse
+version: "4.3.1"            # must be in the Strimzi release's supported list
+replicas: 1                 # brokers that are also controllers; use 3 for high availability
+storageSize: 10Gi
+heap: 512m
+resources: {}
+userOperator:
+  resources: {}
+retentionHours: 168         # 7 days: longer than Iceberg snapshot retention on streaming tables (rule S10)
+# One KafkaUser each; the password comes from Secret <name>-kafka-password (platform chart).
+users: []

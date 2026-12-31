@@ -1,0 +1,6 @@
+# Rendered by Helmfile: components/schema-registry/values.yaml.gotmpl + profiles/<env>/values/schema-registry.yaml.gotmpl.
+image: apicurio/apicurio-registry:3.3.7
+replicas: 1
+databaseSecret: schema-registry-db   # platform chart: keys jdbc-url, username, password
+compatibility: BACKWARD_TRANSITIVE   # default for every subject: a new field needs a default value
+resources: {}

@@ -9,7 +9,8 @@ from lakehouse.checks.base import RepoContext
 from lakehouse.checks.streams import StreamCheck
 from lakehouse.models.stream import StreamSpec
 from lakehouse.streaming.avro import AvroEventSource, Decoder, columns
-from lakehouse.streaming.deploy import manifest
+from lakehouse.streaming.connection import SECRET_ENV, KafkaConnection
+from lakehouse.streaming.deploy import client_pod, manifest
 from lakehouse.streaming.generator import GeneratorSettings, RecordKind, SyntheticPurchaseSource
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +40,9 @@ def test_manifest_takes_credentials_only_from_secrets() -> None:
     resource = manifest(StreamSpec.from_file(DEMO / "stream.yaml"))
     assert resource["metadata"]["name"] == "purchases-demo"
     env = resource["spec"]["podTemplate"]["spec"]["containers"][0]["env"]
-    assert all("valueFrom" in item for item in env if "CREDENTIAL" in item["name"] or "KEY" in item["name"])
+    assert all(
+        "valueFrom" in item for item in env if any(word in item["name"] for word in ("CREDENTIAL", "KEY", "PASSWORD"))
+    )
     assert "PythonEnvUtils" in resource["spec"]["logConfiguration"]["log4j-console.properties"]
 
 
@@ -50,3 +53,18 @@ def test_two_streams_cannot_write_one_table(tmp_path: Path) -> None:
     spec.write_text(spec.read_text().replace("name: purchases_demo", "name: copy"))
     findings = StreamCheck().run(RepoContext(tmp_path))
     assert len(findings) == 1 and "already written" in findings[0].message
+
+
+def test_client_pod_reads_the_whole_streaming_contract() -> None:
+    env = client_pod("p", ["-V"])["spec"]["containers"][0]["env"]
+    assert {e["name"]: e["valueFrom"]["secretKeyRef"]["key"] for e in env} == SECRET_ENV
+
+
+def test_connection_authenticates_only_with_credentials() -> None:
+    plain = KafkaConnection.from_env({}, bootstrap_servers="b:9092")
+    assert plain.client_config() == {"bootstrap.servers": "b:9092", "security.protocol": "PLAINTEXT"}
+    login = {"KAFKA_SASL_MECHANISM": "SCRAM-SHA-512", "KAFKA_USERNAME": "u", "KAFKA_PASSWORD": "s3cret"}
+    secured = KafkaConnection.from_env({"KAFKA_BOOTSTRAP_SERVERS": "b:9092", **login})
+    assert secured.client_config()["sasl.password"] == "s3cret"
+    assert 'username="u" password="s3cret";' in secured.flink_options()["properties.sasl.jaas.config"]
+    assert "s3cret" not in repr(secured)
