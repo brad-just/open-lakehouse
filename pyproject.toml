@@ -90,8 +90,8 @@ module = ["dags.*", "pipelines", "lakehouse_smoke"]
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
-# PyFlink is only installed in the Flink image (docker/flink).
-module = ["pyflink.*", "fastavro"]
+# PyFlink is only installed in the Flink image (docker/flink); confluent-kafka only with the `streaming` extra.
+module = ["pyflink.*", "fastavro", "confluent_kafka"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
