@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ class LauncherSettings(BaseModel):
         image_pull_policy: Kubernetes pull policy.
         namespace: Namespace the platform prepares for Spark jobs (secrets and ``spark`` service account).
         memory: Driver and executor memory.
+        executors: Executor pods; 0 runs everything in the driver, for clusters with no room for a second pod.
         timeout_seconds: How long to wait for the job.
     """
 
@@ -38,11 +39,12 @@ class LauncherSettings(BaseModel):
     image_pull_policy: str = "IfNotPresent"
     namespace: str = "lakehouse-bench"
     memory: str = "1g"
+    executors: int = Field(default=1, ge=0)
     timeout_seconds: int = 3600
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Self:
-        """Read ``STORAGE_BACKEND``, ``MAINTENANCE_IMAGE`` and ``MAINTENANCE_IMAGE_PULL_POLICY``.
+        """Read ``STORAGE_BACKEND`` and the ``MAINTENANCE_*`` variables.
 
         Args:
             environ: Mapping to read; defaults to ``os.environ``.
@@ -55,6 +57,7 @@ class LauncherSettings(BaseModel):
             "storage_backend": "STORAGE_BACKEND",
             "image": "MAINTENANCE_IMAGE",
             "image_pull_policy": "MAINTENANCE_IMAGE_PULL_POLICY",
+            "executors": "MAINTENANCE_EXECUTORS",
         }
         return cls.model_validate({field: env[name] for field, name in names.items() if env.get(name)})
 
@@ -155,7 +158,7 @@ class MaintenanceLauncher:
                 "image": s.image,
                 "imagePullPolicy": s.image_pull_policy,
                 "mainApplicationFile": "local:///opt/maintenance/spark_job.py",
-                "arguments": list(arguments),
+                "arguments": [*arguments, *(["--driver-only"] if s.executors == 0 else [])],
                 "restartPolicy": {"type": "Never"},
                 "sparkConf": {
                     "spark.sql.extensions": "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
@@ -168,7 +171,8 @@ class MaintenanceLauncher:
                     **conf,
                 },
                 "driver": {**pod, "serviceAccount": "spark"},
-                "executor": {**pod, "instances": 1},
+                # The operator requires at least one; with --driver-only the job never asks for it.
+                "executor": {**pod, "instances": max(1, s.executors)},
             },
         }
 

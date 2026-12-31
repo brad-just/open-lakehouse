@@ -14,3 +14,6 @@ sizing: small
 dags:
   repo: https://github.com/brad-just/open-lakehouse.git
   branch: main
+# Table maintenance (docs/maintenance.md): 0 executors = the Spark driver does the work, so it fits next to a running stream.
+maintenance:
+  executors: 0

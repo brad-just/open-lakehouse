@@ -292,6 +292,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--plan", action="store_true", help="log the statements without running them")
     parser.add_argument("--delete-orphans", action="store_true", help="weekly: delete instead of listing")
     parser.add_argument("--retention-seconds", type=int, help="override snapshot retention; needs --namespace")
+    parser.add_argument("--driver-only", action="store_true", help="run in this process, without executor pods")
     args = parser.parse_args(argv)
     if args.retention_seconds is not None and (args.retention_seconds < 0 or not args.namespace):
         parser.error("--retention-seconds must be 0 or more and needs --namespace")
@@ -309,9 +310,11 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="MAINTENANCE %(levelname)s %(message)s", stream=sys.stdout)
     log.setLevel(logging.INFO)
     args = parse_args(sys.argv[1:])
+    builder = SparkSession.builder.appName(f"maintenance-{args.mode}")
+    if args.driver_only:
+        builder = builder.master("local[1]")
     session = (
-        SparkSession.builder.appName(f"maintenance-{args.mode}")
-        .config(f"spark.sql.catalog.{CATALOG}.credential", os.environ["CATALOG_CREDENTIAL"])
+        builder.config(f"spark.sql.catalog.{CATALOG}.credential", os.environ["CATALOG_CREDENTIAL"])
         .config(f"spark.sql.catalog.{CATALOG}.scope", os.environ["CATALOG_SCOPE"])
         .getOrCreate()
     )

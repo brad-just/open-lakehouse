@@ -49,4 +49,6 @@ spec:
       log.retention.hours: {{ .Values.retentionHours }}
   entityOperator:
     userOperator:
+      # The JVM needs over a minute on a loaded node; the default (10 s, 3 tries) restarts it mid-start.
+      livenessProbe: {initialDelaySeconds: 60, timeoutSeconds: 5, failureThreshold: 12}
       resources: {{- toYaml .Values.userOperator.resources | nindent 8 }}

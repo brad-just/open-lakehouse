@@ -31,6 +31,7 @@ env:
   - {name: STORAGE_BACKEND, value: {{ .Values.storage.backend | quote }}}
   - {name: MAINTENANCE_IMAGE, value: {{ dig "image" "open-lakehouse/spark:dev" $m | quote }}}
   - {name: MAINTENANCE_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $m | quote }}}
+  - {name: MAINTENANCE_EXECUTORS, value: {{ dig "executors" 1 $m | quote }}}
   - {name: DBT_IMAGE, value: {{ dig "image" "open-lakehouse/dbt:dev" $dbt | quote }}}
   - {name: DBT_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $dbt | quote }}}
   - {name: GIT_SYNC_REPO, value: {{ dig "repo" "" $d | quote }}}

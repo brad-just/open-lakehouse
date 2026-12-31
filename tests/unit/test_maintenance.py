@@ -129,3 +129,10 @@ def test_manifest_uses_the_backend_settings() -> None:
     spec = launcher.manifest("m", ["--mode", "daily"])["spec"]
     assert "spark.sql.catalog.lakehouse.s3.endpoint" in spec["sparkConf"]
     assert "AWS_ACCESS_KEY_ID" in spec["driver"]["envSecretKeyRefs"]
+
+
+def test_zero_executors_runs_in_the_driver() -> None:
+    settings = LauncherSettings.from_env({"MAINTENANCE_EXECUTORS": "0"})
+    spec = MaintenanceLauncher(FakeApi(""), lambda p, n: "", settings, REPO).manifest("m", ["--mode", "hourly"])["spec"]
+    assert spec["arguments"] == ["--mode", "hourly", "--driver-only"] and spec["executor"]["instances"] == 1
+    assert parse_args(spec["arguments"]).driver_only

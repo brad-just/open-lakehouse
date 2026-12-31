@@ -5,7 +5,7 @@ lists orphan files; deleting them is a deliberate change here.
 """
 
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +57,8 @@ def build(mode: str, schedule: str) -> DAG:
         catchup=False,
         max_active_runs=1,
         tags=["maintenance"],
+        # Runs missed while the platform was down start before its services are ready; every step is safe to repeat.
+        default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
     )
     def maintenance() -> None:
         @task
