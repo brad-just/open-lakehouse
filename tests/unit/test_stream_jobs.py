@@ -1,18 +1,23 @@
 import json
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
+import requests
+from pydantic import ValidationError
 
 from lakehouse.checks.base import RepoContext
-from lakehouse.checks.streams import StreamCheck
+from lakehouse.checks.streams import StreamCheck, StreamStateCheck
 from lakehouse.checks.versions import VersionCheck
-from lakehouse.models.stream import StreamSpec
+from lakehouse.maintenance.spark_job import RETENTION
+from lakehouse.models.yamlio import read_yaml
 from lakehouse.streaming.avro import AvroEventSource, Decoder, columns
+from lakehouse.streaming.client_pod import client_pod
 from lakehouse.streaming.connection import SECRET_ENV, KafkaConnection
-from lakehouse.streaming.deploy import client_pod, manifest
 from lakehouse.streaming.generator import GeneratorSettings, RecordKind, SyntheticPurchaseSource
+from lakehouse.streaming.prepare import StreamPreparer
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / "streaming/purchases_demo"
@@ -37,16 +42,6 @@ def test_demo_schema_matches_the_synthetic_events() -> None:
     assert {RecordKind.VALID, RecordKind.MALFORMED} <= seen
 
 
-def test_manifest_takes_credentials_only_from_secrets() -> None:
-    resource = manifest(StreamSpec.from_file(DEMO / "stream.yaml"))
-    assert resource["metadata"]["name"] == "purchases-demo"
-    env = resource["spec"]["podTemplate"]["spec"]["containers"][0]["env"]
-    assert all(
-        "valueFrom" in item for item in env if any(word in item["name"] for word in ("CREDENTIAL", "KEY", "PASSWORD"))
-    )
-    assert "PythonEnvUtils" in resource["spec"]["logConfiguration"]["log4j-console.properties"]
-
-
 def test_two_streams_cannot_write_one_table(tmp_path: Path) -> None:
     for name in ("purchases_demo", "copy"):
         shutil.copytree(DEMO, tmp_path / "streaming" / name)
@@ -54,6 +49,100 @@ def test_two_streams_cannot_write_one_table(tmp_path: Path) -> None:
     spec.write_text(spec.read_text().replace("name: purchases_demo", "name: copy"))
     findings = StreamCheck().run(RepoContext(tmp_path))
     assert len(findings) == 1 and "already written" in findings[0].message
+
+
+def test_streams_on_one_topic_share_its_schema(tmp_path: Path) -> None:
+    for name in ("purchases_demo", "copy"):
+        shutil.copytree(DEMO, tmp_path / "streaming" / name)
+    spec = tmp_path / "streaming/copy/stream.yaml"
+    spec.write_text(
+        spec.read_text().replace("name: purchases_demo", "name: copy").replace("table: bronze.p", "table: bronze.q")
+    )
+    schema = tmp_path / "streaming/copy/schema.avsc"
+    schema.write_text(schema.read_text().replace('"quantity"', '"amount"'))
+    findings = StreamCheck().run(RepoContext(tmp_path))
+    assert len(findings) == 1 and "declares another schema" in findings[0].message
+
+
+def test_bronze_keeps_its_lineage_columns(tmp_path: Path) -> None:
+    shutil.copytree(DEMO, tmp_path / "streaming/purchases_demo")
+    model = tmp_path / "streaming/purchases_demo/bronze.sql"
+    model.write_text(model.read_text().replace("  _kafka_topic,\n", "  -- _kafka_topic\n"))
+    findings = StreamCheck().run(RepoContext(tmp_path))
+    assert len(findings) == 1 and findings[0].message.endswith("must select _kafka_topic")
+
+
+def test_profile_runs_only_streams_that_exist(tmp_path: Path) -> None:
+    profile = tmp_path / "profiles/x/profile.yaml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text((ROOT / "profiles/local/profile.yaml").read_text().replace("jobs: []", "jobs: [nope]"))
+    findings = StreamCheck().run(RepoContext(tmp_path))
+    assert len(findings) == 1 and "streaming/nope" in findings[0].message
+
+
+def test_job_state_stays_outside_the_warehouse(tmp_path: Path) -> None:
+    shutil.copytree(ROOT / "backends", tmp_path / "backends")
+    assert StreamStateCheck().run(RepoContext(tmp_path)) == []
+    values = tmp_path / "backends/storage/s3/stream-jobs.yaml.gotmpl"
+    values.write_text(values.read_text().replace("/flink", "/warehouse/flink"))
+    assert len(StreamStateCheck().run(RepoContext(tmp_path))) == 1
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"name": "x", "type": "bytes"},
+        {"name": "x", "type": {"type": "long", "logicalType": "timestamp-micros"}},
+        {"name": "_x", "type": "long"},
+        {"name": "x", "type": "long", "defualt": 0},
+        {"name": "EVENT_ID", "type": "string"},
+    ],
+)
+def test_unusable_schema_is_refused(field: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        columns({**SCHEMA, "fields": [*SCHEMA["fields"], field]})
+
+
+def test_records_from_before_a_field_existed_get_its_default() -> None:
+    source = SyntheticPurchaseSource(GeneratorSettings(run_id="r"), lambda: NOW)
+    record = next(AvroEventSource(source, SCHEMA, 1).records())
+    newer = {**SCHEMA, "fields": [{"name": "channel", "type": ["null", "string"], "default": None}, *SCHEMA["fields"]]}
+    row = Decoder(lambda _: SCHEMA, newer).decode(record.value)
+    assert row["channel"] is None and row["run_id"] == "r"
+
+
+class _Recorder:
+    """Stands in for the broker and the registry."""
+
+    def __init__(self, refuse: bool = False) -> None:
+        self.calls: list[str] = []
+        self._refuse = refuse
+
+    def create(self, topic: str) -> bool:
+        self.calls.append(topic)
+        return True
+
+    def register(self, subject: str, schema: dict[str, Any]) -> int:
+        if self._refuse:
+            raise requests.HTTPError("409")
+        self.calls.append(subject)
+        return 1
+
+
+def test_prepare_registers_the_schema_before_creating_topics() -> None:
+    target = _Recorder()
+    StreamPreparer(target, target).prepare(DEMO)
+    assert target.calls == ["events.purchases-value", "events.purchases", "events.purchases.dlq"]
+    refusing = _Recorder(refuse=True)
+    with pytest.raises(requests.HTTPError):
+        StreamPreparer(refusing, refusing).prepare(DEMO)
+    assert refusing.calls == []
+
+
+def test_kafka_outlives_snapshots_on_streaming_tables() -> None:
+    """Rule S10: after an outage a job replays from Kafka what its table does not have yet."""
+    kafka = read_yaml(ROOT / "charts/kafka/values.yaml")
+    assert timedelta(hours=kafka["retentionHours"]) > RETENTION["streaming"] >= timedelta(hours=24)
 
 
 def test_client_pod_reads_the_whole_streaming_contract() -> None:
@@ -92,7 +181,7 @@ def test_coupled_versions_must_move_together(tmp_path: Path, file: str, old: str
     for name in ("docker/flink/Dockerfile", "docker/flink/pyproject.toml", "docker/spark/Dockerfile"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
-    for name in ("components", "src/lakehouse/streaming"):
+    for name in ("components", "charts/stream-jobs"):
         shutil.copytree(ROOT / name, tmp_path / name)
     assert VersionCheck().run(RepoContext(tmp_path)) == []
     path = tmp_path / file

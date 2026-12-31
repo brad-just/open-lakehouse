@@ -13,10 +13,11 @@
 | airbyte | airbyte/airbyte | postgres, storage | Ingestion |
 | airflow | apache-airflow | postgres, storage | KubernetesExecutor; remote logs to object storage |
 | superset | apache/superset | postgres | Bundled Redis |
-| strimzi | strimzi-kafka-operator | — | Kafka operator. Only with `streaming.backend: strimzi`, like the next three |
+| strimzi | strimzi-kafka-operator | — | Kafka operator. Only with `streaming.backend: strimzi`, like the next four |
 | kafka | `charts/kafka` | — | Broker (KRaft) and its users as Strimzi resources |
 | schema-registry | `charts/schema-registry` | postgres | Apicurio Registry, Avro schemas, Confluent-compatible API |
 | flink-operator | flink-kubernetes-operator | — | Stream jobs as FlinkDeployment CRDs; image in `docker/flink` |
+| stream-jobs | `charts/stream-jobs` | storage, streaming | The streams in the profile's `streaming.jobs`, with a hook Job for their topics and schemas ([flink-jobs.md](flink-jobs.md)) |
 | observability | kube-prometheus-stack | — | Optional, off by default |
 
 `polaris-init` runs from the locally built `open-lakehouse/bench:dev` image: run `make images load-images` before the first `make up` (`make quickstart` does). Cloud profiles need that image in a registry and `image.tools` set in `profiles/<env>/values/polaris-init.yaml.gotmpl`; `make up` refuses to deploy them without it (`scripts/preflight.py`).

@@ -31,7 +31,7 @@ Components that talk to the Iceberg catalog declare `catalog: admin|ingest|read`
 Levels: **admin** manages all content (Trino, Spark, bench); **ingest** may write only in namespace `bronze` (Airbyte); **read** may list and read everything, never write. Polaris cannot vend credentials for SeaweedFS (no STS), so engines keep their own object-store credentials. The `polaris-init` Job creates everything idempotently (`src/lakehouse/polaris`). To add a level or tighten a privilege edit `grants_for` in `src/lakehouse/polaris/initializer.py`.
 
 ## Streaming contract
-Selected by the profile's `streaming.backend` (`none` by default). Namespace `lakehouse-bench` (jobs) and components that declare `uses: [streaming]` read Secret `lakehouse-streaming`:
+Selected by the profile's `streaming.backend` (`none` by default). Namespace `lakehouse-bench` (clients that feed and test streams) and components that declare `uses: [streaming]` read Secret `lakehouse-streaming`:
 
 | key | meaning |
 |---|---|
@@ -40,7 +40,9 @@ Selected by the profile's `streaming.backend` (`none` by default). Namespace `la
 | `username`, `password` | the namespace's own Kafka user |
 | `registry-url` | Confluent-compatible schema registry API |
 
-A backend with TLS adds `ca.crt`; none does yet. Only `charts/kafka` and the `strimzi` component may assume Strimzi: create topics through the Kafka API (`python -m lakehouse.streaming.topics create <topic>`), not with `KafkaTopic` resources. See [streaming.md](streaming.md).
+Each stream job reads Secret `<job>-kafka` in namespace `streams` instead: the same keys, with the job's own Kafka user `job-<job>` (rule S11).
+
+A backend with TLS adds `ca.crt`; none does yet. Only `charts/kafka` and the `strimzi` component may assume Strimzi: create topics through the Kafka API (`python -m lakehouse.streaming.prepare`, or `topics create <topic>`), not with `KafkaTopic` resources. See [streaming.md](streaming.md).
 
 ## Secrets contract
 `ClusterSecretStore/lakehouse` exists on cloud profiles (ESO). Local profile has none: the platform chart generates Secrets directly.

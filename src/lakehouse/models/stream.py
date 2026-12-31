@@ -14,6 +14,8 @@ BronzeTable = Annotated[str, StringConstraints(pattern=r"^bronze\.[a-z][a-z0-9_]
 FileName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._-]+$")]
 
 MODEL_FILE = "bronze.sql"
+# Columns the runner adds to `events`; every bronze table keeps them (rule S9).
+LINEAGE_COLUMNS = ("_kafka_topic", "_kafka_partition", "_kafka_offset", "_ingested_at")
 
 
 class StreamSource(BaseModel):
@@ -33,6 +35,11 @@ class StreamSource(BaseModel):
     def dead_letter_topic(self) -> str:
         """Where undecodable records go."""
         return f"{self.topic}.dlq"
+
+    @property
+    def subject(self) -> str:
+        """Registry subject of the topic's values."""
+        return f"{self.topic}-value"
 
 
 class StreamSink(BaseModel):

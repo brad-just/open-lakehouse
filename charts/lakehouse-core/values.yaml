@@ -29,6 +29,8 @@ streaming:
   backend: none         # none | strimzi
   kafkaNamespace: kafka
   registryUrl: http://schema-registry.schema-registry.svc.cluster.local:8080/apis/ccompat/v7
+  jobsNamespace: streams
+  jobs: []              # stream jobs: each gets a Kafka user job-<name> and Secret <name>-kafka with the contract's keys
 # Table maintenance: set to Airflow's namespace to let its tasks submit the Spark job.
 maintenance:
   airflowNamespace: ""

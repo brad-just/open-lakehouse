@@ -150,7 +150,7 @@
     },
     "StreamingChoice": {
       "additionalProperties": true,
-      "description": "Kafka backend and its settings; ``none`` deploys no streaming component.",
+      "description": "Kafka backend and its settings; ``none`` deploys no streaming component.\n\nAttributes:\n    backend: Who runs Kafka.\n    jobs: Streams to run: directories under ``streaming/``.",
       "properties": {
         "backend": {
           "default": "none",
@@ -160,6 +160,14 @@
           ],
           "title": "Backend",
           "type": "string"
+        },
+        "jobs": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "title": "Jobs",
+          "type": "array"
         }
       },
       "title": "StreamingChoice",
@@ -181,7 +189,8 @@
     "streaming": {
       "$ref": "#/$defs/StreamingChoice",
       "default": {
-        "backend": "none"
+        "backend": "none",
+        "jobs": []
       }
     },
     "sizing": {

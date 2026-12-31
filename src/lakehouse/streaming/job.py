@@ -34,7 +34,8 @@ class JobSettings(BaseModel):
     CATALOG_URI: str
     CATALOG_CREDENTIAL: str
     CATALOG_SCOPE: str
-    S3_ENDPOINT: str
+    AWS_REGION: str
+    S3_ENDPOINT: str | None = None  # only S3-compatible stores; AWS needs none
 
     @classmethod
     def from_env(cls) -> "JobSettings":
@@ -45,16 +46,17 @@ class JobSettings(BaseModel):
 class DecodeAvro(ScalarFunction):
     """Decodes one value to a row; NULL for anything unreadable, which the job sends to the dead-letter topic."""
 
-    def __init__(self, registry_url: str, names: list[str]) -> None:
+    def __init__(self, registry_url: str, schema: dict[str, Any]) -> None:
         """Remember what to decode; the registry client is created on the worker."""
         self._registry_url = registry_url
-        self._names = names
+        self._schema = schema
+        self._names = [name for name, _ in columns(schema)]
         self._decoder: Decoder | None = None
 
     def eval(self, value: bytes) -> Row | None:
         """Decode `value`."""
         if self._decoder is None:
-            self._decoder = Decoder(SchemaRegistry(self._registry_url).fetch)
+            self._decoder = Decoder(SchemaRegistry(self._registry_url).fetch, self._schema)
         try:
             record = self._decoder.decode(value or b"")
             return Row(*(record[name] for name in self._names))
@@ -70,6 +72,26 @@ def _with(options: dict[str, str]) -> str:
     return ", ".join("'{}'='{}'".format(key, value.replace("'", "''")) for key, value in options.items())
 
 
+def _described(table_env: StreamTableEnvironment, name: str) -> dict[str, str]:
+    """Column names and types of a table or view."""
+    with table_env.execute_sql(f"DESCRIBE {name}").collect() as rows:
+        return {str(row[0]): str(row[1]) for row in rows}
+
+
+def _ensure_sink(table_env: StreamTableEnvironment, sink: str, wanted: dict[str, str]) -> None:
+    """Create the sink table, or add the columns it lacks. Columns are never dropped or retyped."""
+    table_env.execute_sql(f"""
+        CREATE TABLE IF NOT EXISTS {sink} ({", ".join(f"`{name}` {kind}" for name, kind in wanted.items())})
+        WITH ('format-version'='2', 'lakehouse.maintenance.class'='streaming',
+              'write.metadata.delete-after-commit.enabled'='true', 'write.metadata.previous-versions-max'='20')
+    """)
+    existing = _described(table_env, sink)
+    if missing := {name: kind for name, kind in wanted.items() if name not in existing}:
+        log.info("adding columns to %s: %s", sink, ", ".join(missing))
+        added = ", ".join(f"`{name}` {kind}" for name, kind in missing.items())
+        table_env.execute_sql(f"ALTER TABLE {sink} ADD ({added})")
+
+
 def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) -> None:
     """Create the sink table if needed and submit the job.
 
@@ -79,29 +101,37 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
         connection: Kafka broker and credentials.
     """
     spec = StreamSpec.from_file(stream_dir / "stream.yaml")
-    fields = columns(json.loads((stream_dir / spec.source.schema_file).read_text(encoding="utf-8")))
+    schema = json.loads((stream_dir / spec.source.schema_file).read_text(encoding="utf-8"))
+    fields = columns(schema)
     model = (stream_dir / MODEL_FILE).read_text(encoding="utf-8").strip().rstrip(";")
 
     env = StreamExecutionEnvironment.get_execution_environment()
     env.enable_checkpointing(spec.checkpoint_seconds * 1000)
     table_env = StreamTableEnvironment.create(env)
     decoded = DataTypes.ROW([DataTypes.FIELD(name, _data_type(kind)) for name, kind in fields])
-    decoder = DecodeAvro(settings.SCHEMA_REGISTRY_URL, [name for name, _ in fields])
+    decoder = DecodeAvro(settings.SCHEMA_REGISTRY_URL, schema)
     table_env.create_temporary_system_function("decode_avro", udf(decoder, result_type=decoded))
 
-    table_env.execute_sql(f"""
-        CREATE CATALOG lh WITH (
-          'type'='iceberg', 'catalog-type'='rest', 'uri'='{settings.CATALOG_URI}', 'warehouse'='lakehouse',
-          'credential'='{settings.CATALOG_CREDENTIAL}', 'scope'='{settings.CATALOG_SCOPE}',
-          'io-impl'='org.apache.iceberg.aws.s3.S3FileIO', 'client.region'='us-east-1',
-          's3.endpoint'='{settings.S3_ENDPOINT}', 's3.path-style-access'='true')
-    """)
+    catalog = {
+        "type": "iceberg",
+        "catalog-type": "rest",
+        "uri": settings.CATALOG_URI,
+        "warehouse": "lakehouse",
+        "credential": settings.CATALOG_CREDENTIAL,
+        "scope": settings.CATALOG_SCOPE,
+        "io-impl": "org.apache.iceberg.aws.s3.S3FileIO",
+        "client.region": settings.AWS_REGION,
+    }
+    if settings.S3_ENDPOINT:
+        catalog |= {"s3.endpoint": settings.S3_ENDPOINT, "s3.path-style-access": "true"}
+    table_env.execute_sql(f"CREATE CATALOG lh WITH ({_with(catalog)})")
     kafka = _with({"connector": "kafka", "format": "raw", **connection.flink_options()})
     # Offsets are committed to the group at each checkpoint, so a job recreated without its Flink state carries on where
     # it stopped instead of writing the whole topic again. Restarts within a job use the checkpoint itself.
     table_env.execute_sql(f"""
         CREATE TEMPORARY TABLE source (
           val BYTES,
+          kafka_topic STRING METADATA FROM 'topic' VIRTUAL,
           kafka_partition INT METADATA FROM 'partition' VIRTUAL,
           kafka_offset BIGINT METADATA FROM 'offset' VIRTUAL)
         WITH ({kafka}, 'topic'='{spec.source.topic}', 'properties.group.id'='flink-{spec.job_name}',
@@ -113,23 +143,21 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
     table_env.execute_sql("CREATE TEMPORARY VIEW parsed AS SELECT decode_avro(val) AS e, * FROM source")
     selected = ", ".join(f"e.`{name}` AS `{name}`" for name, _ in fields)
     table_env.execute_sql(
-        f"CREATE TEMPORARY VIEW events AS SELECT {selected}, kafka_partition AS _kafka_partition, "
-        "kafka_offset AS _kafka_offset FROM parsed WHERE e IS NOT NULL"
+        f"CREATE TEMPORARY VIEW events AS SELECT {selected}, kafka_topic AS _kafka_topic, "
+        "kafka_partition AS _kafka_partition, kafka_offset AS _kafka_offset, CURRENT_TIMESTAMP AS _ingested_at "
+        "FROM parsed WHERE e IS NOT NULL"
     )
     table_env.execute_sql(f"CREATE TEMPORARY VIEW sink_rows AS {model}")
 
-    # The sink table takes its columns from the model, so a new stream needs no DDL.
-    with table_env.execute_sql("DESCRIBE sink_rows").collect() as rows:
-        table_columns = ", ".join(f"`{row[0]}` {row[1]}" for row in rows)
+    # The sink table takes its columns from the model, so a stream needs no DDL. Its namespace is created with the
+    # catalog (polaris-init); the job's access level may not create one.
     sink = f"lh.{spec.sink.table}"
-    table_env.execute_sql(f"CREATE DATABASE IF NOT EXISTS {sink.rsplit('.', 1)[0]}")
-    table_env.execute_sql(f"""
-        CREATE TABLE IF NOT EXISTS {sink} ({table_columns})
-        WITH ('format-version'='2', 'lakehouse.maintenance.class'='streaming',
-              'write.metadata.delete-after-commit.enabled'='true', 'write.metadata.previous-versions-max'='20')
-    """)
+    wanted = _described(table_env, "sink_rows")
+    _ensure_sink(table_env, sink, wanted)
+    # By name, because an added column is last in the table wherever the model has it.
+    names = ", ".join(f"`{name}`" for name in wanted)
     statements = table_env.create_statement_set()
-    statements.add_insert_sql(f"INSERT INTO {sink} SELECT * FROM sink_rows")
+    statements.add_insert_sql(f"INSERT INTO {sink} ({names}) SELECT {names} FROM sink_rows")
     statements.add_insert_sql("INSERT INTO dead_letters SELECT val FROM parsed WHERE e IS NULL")
     statements.execute()
     log.info("submitted stream %s into %s", spec.name, spec.sink.table)

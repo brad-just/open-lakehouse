@@ -10,3 +10,5 @@ userOperator:
 retentionHours: 168         # 7 days: longer than Iceberg snapshot retention on streaming tables (rule S10)
 # One KafkaUser each; the password comes from Secret <name>-kafka-password (platform chart).
 users: []
+# Stream jobs: {name, topic}. User job-<name> reads the topic as group flink-<name> and writes <topic>.dlq.
+jobs: []

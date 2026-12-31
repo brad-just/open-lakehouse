@@ -7,7 +7,7 @@ from lakehouse.checks.base import Check, Finding, RepoContext
 _FLINK_IMAGE = "docker/flink/Dockerfile"
 _SPARK_IMAGE = "docker/spark/Dockerfile"
 _PYFLINK = "docker/flink/pyproject.toml"
-_MANIFEST = "src/lakehouse/streaming/deploy.py"
+_CHART = "charts/stream-jobs/Chart.yaml"  # its templates derive flinkVersion and the job jar from appVersion
 
 
 class VersionCheck(Check):
@@ -35,8 +35,7 @@ class VersionCheck(Check):
         flink = find(_FLINK_IMAGE, r"FROM flink:(\d+\.\d+\.\d+)-")
         minor = flink.rpartition(".")[0]
         expect(f"{_PYFLINK}: apache-flink", find(_PYFLINK, r"apache-flink==([\d.]+)"), flink)
-        expect(f"{_MANIFEST}: flink-python jar", find(_MANIFEST, r"flink-python-([\d.]+)\.jar"), flink)
-        expect(f"{_MANIFEST}: flinkVersion", find(_MANIFEST, r"\"v(\d+_\d+)\""), minor.replace(".", "_"))
+        expect(f"{_CHART}: appVersion", find(_CHART, r"appVersion: \"([\d.]+)\""), flink)
         expect(f"{_FLINK_IMAGE}: Kafka connector", find(_FLINK_IMAGE, r"connector-kafka-[\d.]+-([\d.]+)\.jar"), minor)
         expect(f"{_FLINK_IMAGE}: Iceberg runtime", find(_FLINK_IMAGE, r"flink-runtime-([\d.]+)/"), minor)
 

@@ -6,7 +6,7 @@ description: Add or change a streaming job (Kafka topic processed by Flink into 
 
 Read `docs/streaming.md` first. Its rules (S1–S12) and roadmap are the source of truth; this skill is the procedure.
 The file format and how to run a job are in `docs/flink-jobs.md`; `streaming/purchases_demo` is the example to copy.
-Until the job chart (phase 2), start jobs with `make stream-up NAME=<name>` on the `local` profile.
+`charts/stream-jobs` runs the streams listed in the profile's `streaming.jobs`; on kind, `make stream-up NAME=<name>` adds one.
 
 ## 1. Find the current phase
 Read the roadmap table in `docs/streaming.md`; phases marked done are built. The target profile must set `streaming.backend`.
@@ -17,9 +17,9 @@ If it does not, **its cluster cannot run a stream**: say so. For platform work, 
 Start with bronze (pattern A). Streaming sources then get silver from the same job (pattern B), because dbt schedules cannot
 meet a seconds target. Silver allows only row-level logic. Streaming gold needs a written justification. Check that no dbt model or pipeline writes the target table.
 
-## 3. Add the job (from phase 2)
+## 3. Add the job
 1. Copy the demo directory under `streaming/`; the directory name is the stream name.
-2. In `stream.yaml`, declare topic, schema, key, sink table and checkpoint interval. No credentials.
+2. In `stream.yaml`, declare topic, schema, sink table and checkpoint interval. No credentials.
 3. Write SQL only for what the layer allows. Give every stateful operation a state TTL.
 4. `make validate`, then preview with `make diff PROFILE=local`. Deploying needs the user's approval.
 

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "storage": {
+      "type": "object",
+      "properties": {
+        "stateUrl": {
+          "description": "Job state must stay outside warehouse/, which table maintenance cleans (rule S4).",
+          "type": "string",
+          "pattern": "^$|^(s3|abfss)://[^/]+/flink$"
+        }
+      }
+    },
+    "jobs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "object",
+            "required": [
+              "stream.yaml",
+              "bronze.sql"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

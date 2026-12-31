@@ -22,10 +22,12 @@ streaming:
   backend: {{ $streaming }}
   kafkaNamespace: {{ .Values.components.kafka.namespace }}
   registryUrl: http://schema-registry.{{ (index .Values.components "schema-registry").namespace }}.svc.cluster.local:8080/apis/ccompat/v7
+  jobsNamespace: {{ (index .Values.components "stream-jobs").namespace }}
+  jobs: [{{ range $i, $name := dig "streaming" "jobs" (list) .Values }}{{ if $i }}, {{ end }}{{ $name | replace "_" "-" }}{{ end }}]
 maintenance:
   airflowNamespace: {{ if and (hasKey .Values.components "airflow") (hasKey .Values.components "spark-operator") }}{{ .Values.components.airflow.namespace }}{{ else }}""{{ end }}
 consumers:
-  - name: bench          # benchmark, maintenance and stream jobs read their credentials from here
+  - name: bench          # benchmark and maintenance jobs, and the clients that feed and test streams
     namespace: lakehouse-bench
     postgres: false
     storage: true

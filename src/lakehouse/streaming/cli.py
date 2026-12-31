@@ -1,7 +1,6 @@
 """``lakehouse-events``: publish synthetic purchases to stdout or a Kafka topic."""
 
 import argparse
-import json
 import logging
 import os
 import sys
@@ -9,7 +8,6 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,8 +27,7 @@ class PublishSettings(BaseModel):
         bootstrap_servers: Kafka brokers; ``None`` writes to stdout.
         topic: Kafka topic.
         generator: What to generate.
-        registry_url: Schema registry; with ``schema_path``, events are sent as Avro instead of JSON.
-        schema_path: Avro schema file.
+        registry_url: Schema registry; when set, events are sent as Avro with the topic's newest schema, else as JSON.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -41,7 +38,6 @@ class PublishSettings(BaseModel):
     topic: str = Field(min_length=1)
     generator: GeneratorSettings
     registry_url: str | None = None
-    schema_path: Path | None = None
 
 
 def parse_settings(argv: Sequence[str]) -> PublishSettings:
@@ -73,15 +69,14 @@ def parse_settings(argv: Sequence[str]) -> PublishSettings:
     parser.add_argument(
         "--registry-url",
         default=os.environ.get("SCHEMA_REGISTRY_URL"),
-        help="where --schema is registered, default $SCHEMA_REGISTRY_URL",
+        help="with --avro, default $SCHEMA_REGISTRY_URL",
     )
-    parser.add_argument("--schema", type=Path, help="Avro schema file: send Avro instead of JSON (needs a registry)")
+    parser.add_argument("--avro", action="store_true", help="send Avro with the topic's registered schema, not JSON")
     args = parser.parse_args(argv)
-    if args.schema and not args.registry_url:
-        parser.error("--schema needs --registry-url")
+    if args.avro and not args.registry_url:
+        parser.error("--avro needs --registry-url")
     return PublishSettings(
-        registry_url=args.registry_url,
-        schema_path=args.schema,
+        registry_url=args.registry_url if args.avro else None,
         count=args.count,
         rate=args.rate,
         bootstrap_servers=args.bootstrap_servers,
@@ -110,14 +105,14 @@ def _sink(settings: PublishSettings) -> EventSink:
 
 
 def _encoded(settings: PublishSettings, source: EventSource) -> EventSource:
-    if settings.registry_url is None or settings.schema_path is None:
+    if settings.registry_url is None:
         return source
     # Imported here so that JSON events need no Avro library.
     from lakehouse.streaming.avro import AvroEventSource
     from lakehouse.streaming.registry_client import SchemaRegistry
 
-    schema = json.loads(settings.schema_path.read_text(encoding="utf-8"))
-    schema_id = SchemaRegistry(settings.registry_url).register(f"{settings.topic}-value", schema)
+    # Producers use what the stream's deploy registered; they never register a schema themselves (rule S7).
+    schema_id, schema = SchemaRegistry(settings.registry_url).latest(f"{settings.topic}-value")
     return AvroEventSource(source, schema, schema_id)
 
 

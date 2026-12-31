@@ -16,7 +16,7 @@ for f in scripts/*.sh bench/run.sh; do bash -n "$f"; done
 command -v shellcheck >/dev/null && shellcheck scripts/*.sh bench/run.sh || echo "lint: shellcheck not installed, skipped"
 if command -v helm >/dev/null; then
   helm lint charts/lakehouse-core --set 'consumers[0].name=x,consumers[0].namespace=x,consumers[0].postgres=true' >/dev/null
-  helm lint charts/kafka charts/schema-registry >/dev/null
+  helm lint charts/kafka charts/schema-registry charts/stream-jobs >/dev/null
   echo "lint: helm charts ok"
 fi
 if command -v helmfile >/dev/null; then

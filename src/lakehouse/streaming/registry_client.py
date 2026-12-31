@@ -11,6 +11,11 @@ class _Registered(BaseModel):
     id: int
 
 
+class _Version(BaseModel):
+    id: int
+    definition: str = Field(alias="schema")
+
+
 class _Stored(BaseModel):
     definition: str = Field(alias="schema")
 
@@ -43,6 +48,21 @@ class SchemaRegistry:
         )
         response.raise_for_status()
         return _Registered.model_validate(response.json()).id
+
+    def latest(self, subject: str) -> tuple[int, dict[str, Any]]:
+        """The newest schema of a subject.
+
+        Args:
+            subject: Usually ``<topic>-value``.
+
+        Returns:
+            Its id and the Avro schema.
+        """
+        response = requests.get(f"{self._url}/subjects/{subject}/versions/latest", timeout=self._timeout)
+        response.raise_for_status()
+        found = _Version.model_validate(response.json())
+        schema: dict[str, Any] = json.loads(found.definition)
+        return found.id, schema
 
     def fetch(self, schema_id: int) -> dict[str, Any]:
         """The schema registered under an id.

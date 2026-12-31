@@ -1,0 +1,84 @@
+{{- $flink := .Chart.AppVersion }}
+{{- range $stream, $job := .Values.jobs }}
+{{- $name := include "stream-jobs.name" $stream }}
+{{- $state := printf "%s/%s" (required "storage.stateUrl is required (backends/storage/<backend>/stream-jobs.yaml.gotmpl)" $.Values.storage.stateUrl) $stream }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-definition
+  namespace: {{ $.Release.Namespace }}
+data: {{- include "stream-jobs.data" $job.files | nindent 2 }}
+---
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  image: {{ $.Values.image }}
+  imagePullPolicy: {{ $.Values.imagePullPolicy }}
+  flinkVersion: v{{ regexFind "^[0-9]+\\.[0-9]+" $flink | replace "." "_" }}
+  serviceAccount: flink   # created by the Flink operator chart
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "1"
+    # Job state (rules S4 and S5): survives pod loss, upgrades and cancellation. The paths are not configurable per stream.
+    execution.checkpointing.dir: {{ $state }}/checkpoints
+    execution.checkpointing.savepoint-dir: {{ $state }}/savepoints
+    execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+    high-availability.type: kubernetes
+    high-availability.storageDir: {{ $state }}/ha
+    kubernetes.operator.periodic.savepoint.interval: {{ $.Values.savepoints.interval }}
+    kubernetes.operator.savepoint.history.max.count: {{ $.Values.savepoints.keep | quote }}
+    kubernetes.operator.savepoint.dispose-on-delete: "true"
+    # Retry forever: an outage of Kafka, the catalog or storage must not end the job.
+    restart-strategy.type: exponential-delay
+    restart-strategy.exponential-delay.max-backoff: 30s
+    python.executable: /opt/venv/bin/python
+    python.client.executable: /opt/venv/bin/python
+{{- with $.Values.storage.flinkConfiguration }}
+{{ toYaml . | indent 4 }}
+{{- end }}
+  logConfiguration:
+    # PythonEnvUtils logs the whole environment at INFO, credentials included: keep it at WARN.
+    log4j-console.properties: |
+      rootLogger.level = INFO
+      rootLogger.appenderRef.console.ref = ConsoleAppender
+      appender.console.name = ConsoleAppender
+      appender.console.type = CONSOLE
+      appender.console.layout.type = PatternLayout
+      appender.console.layout.pattern = %d{yyyy-MM-dd HH:mm:ss,SSS} %-5p %c [] - %m%n
+      logger.pythonenv.name = org.apache.flink.client.python.PythonEnvUtils
+      logger.pythonenv.level = WARN
+  podTemplate:
+    metadata:
+      annotations:
+        # A changed definition changes the spec, so the operator upgrades the job (and keeps its state).
+        lakehouse/definition: {{ toJson $job.files | sha256sum }}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: flink-main-container
+          env:
+            - {name: CATALOG_URI, valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: uri}}}
+            - {name: CATALOG_CREDENTIAL, valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: credential}}}
+            - {name: CATALOG_SCOPE, valueFrom: {secretKeyRef: {name: lakehouse-catalog, key: scope}}}
+{{- include "stream-jobs.streamingEnv" (printf "%s-kafka" $name) | nindent 12 }}
+{{- with $.Values.storage.env }}
+{{ toYaml . | indent 12 }}
+{{- end }}
+          volumeMounts:
+            - {name: definition, mountPath: /opt/streams/{{ $stream }}}
+      volumes:
+        - name: definition
+          configMap: {name: {{ $name }}-definition}
+  jobManager: {resource: {{ toJson $.Values.jobManager }}}
+  taskManager: {resource: {{ toJson $.Values.taskManager }}}
+  job:
+    jarURI: local:///opt/flink/opt/flink-python-{{ $flink }}.jar
+    entryClass: org.apache.flink.client.python.PythonDriver
+    args: [-py, /opt/job/lakehouse/streaming/job.py, -pyfs, /opt/job, --stream, /opt/streams/{{ $stream }}]
+    parallelism: 1
+    upgradeMode: last-state
+    state: running
+{{- end }}

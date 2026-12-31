@@ -1,4 +1,5 @@
-# Flink job image: Flink + the Iceberg and Kafka jars + PyFlink + the job runner and stream definitions.
+# Flink job image: Flink + the Iceberg and Kafka jars + PyFlink + the job runner. Stream definitions come from the
+# stream-jobs chart, so a new stream needs no new image.
 # Build from the repo root (`make stream-up` does). Jar versions move together (docs/streaming.md, rule S12).
 FROM flink:2.3.1-java17
 USER root
@@ -17,6 +18,5 @@ COPY docker/flink/pyproject.toml docker/flink/uv.lock ./
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
 RUN uv sync --frozen --no-install-project
 COPY src/lakehouse /opt/job/lakehouse
-COPY streaming /opt/streams
 ENV PYTHONPATH=/opt/job
 USER flink

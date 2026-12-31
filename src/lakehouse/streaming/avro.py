@@ -9,6 +9,7 @@ from typing import Any
 
 import fastavro
 
+from lakehouse.models.avro import AvroSchema
 from lakehouse.streaming.generator import EventSource, Record, RecordKind
 
 _HEADER = struct.Struct(">bI")
@@ -26,31 +27,26 @@ def columns(schema: dict[str, Any]) -> list[tuple[str, str]]:
         ``(name, Flink SQL type)`` per field, in order. ``timestamp-millis`` is a ``BIGINT`` of epoch milliseconds.
 
     Raises:
-        ValueError: If a field has a type the job cannot map.
+        pydantic.ValidationError: If the schema is not a record of types the job can map.
     """
-    out = []
-    for field in schema["fields"]:
-        kind = field["type"]
-        if isinstance(kind, list) and len(kind) == 2 and "null" in kind:  # ["null", X] is an optional X
-            kind = next(k for k in kind if k != "null")
-        if isinstance(kind, dict):
-            kind = kind.get("type")
-        if not isinstance(kind, str) or kind not in _COLUMN_TYPES:
-            raise ValueError(f"field '{field['name']}': unsupported Avro type {field['type']}")
-        out.append((field["name"], _COLUMN_TYPES[kind]))
-    return out
+    return [(field.name, _COLUMN_TYPES[field.primitive]) for field in AvroSchema.model_validate(schema).fields]
 
 
 class Decoder:
     """Decodes framed records, fetching each writer schema once."""
 
-    def __init__(self, fetch_schema: Callable[[int], dict[str, Any]]) -> None:
+    def __init__(
+        self, fetch_schema: Callable[[int], dict[str, Any]], reader_schema: dict[str, Any] | None = None
+    ) -> None:
         """Create the decoder.
 
         Args:
             fetch_schema: Returns the schema registered under an id.
+            reader_schema: What the caller expects: records written before a field existed get its default. Without it,
+                records come back as they were written.
         """
         self._fetch = fetch_schema
+        self._reader = None if reader_schema is None else fastavro.parse_schema(reader_schema)
         self._parsed: dict[int, Any] = {}
 
     def decode(self, value: bytes) -> dict[str, Any]:
@@ -70,7 +66,7 @@ class Decoder:
         _, schema_id = _HEADER.unpack_from(value)
         if schema_id not in self._parsed:
             self._parsed[schema_id] = fastavro.parse_schema(self._fetch(schema_id))
-        record = fastavro.schemaless_reader(io.BytesIO(value[_HEADER.size :]), self._parsed[schema_id], None)
+        record = fastavro.schemaless_reader(io.BytesIO(value[_HEADER.size :]), self._parsed[schema_id], self._reader)
         if not isinstance(record, dict):
             raise ValueError("the schema is not a record")
         return {

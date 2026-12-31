@@ -39,7 +39,7 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 Every Iceberg table is covered, found by listing the catalog. A table opts out only through its own properties.
 
 ## Streaming (read `docs/streaming.md` before any Kafka or Flink work)
-A job is a directory under `streaming/` (`docs/flink-jobs.md`). Kafka, registry and Flink operator deploy only with `streaming.backend: strimzi`; until the job chart (phase 2) `make stream-up` starts jobs, on kind only.
+A job is a directory under `streaming/` (`docs/flink-jobs.md`). Kafka, registry and Flink operator deploy only with `streaming.backend: strimzi`; `charts/stream-jobs` runs the streams in the profile's `streaming.jobs`. `make stream-up` starts one on kind.
 Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Build in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
 - One writer per table (S1). Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
 - Append-only, with a declared schema and a dead-letter topic (S2, S7, S8).

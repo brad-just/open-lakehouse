@@ -177,6 +177,17 @@ components:
     requires: {streaming: [strimzi]}
     needs: [platform]
     timeout: 600
+  stream-jobs:   # the Flink jobs in the profile's `streaming.jobs`; their namespace is the one the operator watches
+    repo: local
+    chart: ./charts/stream-jobs
+    version: "0.1.0"
+    namespace: streams
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [flink-operator, kafka, schema-registry, polaris-init, seaweedfs]
+    uses: [storage, streaming]
+    catalog: ingest
+    timeout: 600
   observability:
     repo: prometheus-community
     chart: kube-prometheus-stack

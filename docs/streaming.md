@@ -42,22 +42,22 @@ Spark, scheduled by Airflow: compaction and snapshot expiry
 
 ## Rules
 
-These apply to every streaming job. "Check" says how each is enforced; _planned_ checks are deliverables of the phase shown, and until then review is the only enforcement.
+These apply to every streaming job. "Check" says how each is enforced; where it says review, nothing automatic enforces it.
 
 | ID | Rule | Why | Check |
 |---|---|---|---|
 | S1 | One writer per table. A table is written by Flink **or** dbt **or** Airbyte | Concurrent writers cause commit conflicts and unclear ownership | `make validate` (`StreamCheck`): against other streams and Airbyte pipelines; dbt cannot write bronze |
-| S2 | Writes are append-only. Upsert / equality deletes need their own design review | Equality deletes add read cost and maintenance | planned, phase 2: spec has no upsert option |
+| S2 | Writes are append-only. Upsert / equality deletes need their own design review | Equality deletes add read cost and maintenance | the stream spec has no upsert option and refuses unknown keys |
 | S3 | Checkpoint interval 5–30 seconds (start at 10). It is the Iceberg commit interval | It sets the latency floor; shorter means more small files, snapshots and catalog commits | `make validate`: bounds in the spec model |
-| S4 | Checkpoints, savepoints and HA metadata live outside `warehouse/`, under `flink/<job>/` | Table maintenance must never delete job state | planned, phase 2: path is generated, not user input |
-| S5 | Stateful jobs use `upgradeMode: last-state` with Kubernetes HA and periodic savepoints | Upgrades and restarts keep offsets and state | planned, phase 2: fixed in the job chart |
+| S4 | Checkpoints, savepoints and HA metadata live outside `warehouse/`, under `flink/<job>/` | Table maintenance must never delete job state | the chart generates the path; `make validate` (`StreamStateCheck`) and the chart's value schema check its root |
+| S5 | Stateful jobs use `upgradeMode: last-state` with Kubernetes HA and periodic savepoints | Upgrades and restarts keep offsets and state | fixed in `charts/stream-jobs` |
 | S6 | Every stateful operator has a state TTL and a stable `uid` / table alias | Unbounded state grows forever; unstable IDs break restore | review; SQL plan stability must be tested per upgrade |
-| S7 | Schemas are declared in git and registered. No automatic evolution | Producers must not silently change tables | planned, phase 2: pydantic model |
-| S8 | Unparseable records go to a dead-letter topic `<topic>.dlq`; they never fail the job or vanish | Replayable errors | planned, phase 2: smoke test with a bad record |
-| S9 | Bronze keeps `_kafka_topic`, `_kafka_partition`, `_kafka_offset`, `_ingested_at` | Traceability and de-duplication downstream | planned, phase 2: added by the runner |
-| S10 | Iceberg snapshot retention exceeds the longest job outage recovered automatically (start at 24 hours); Kafka retention is longer (start at 7 days) | Recovery replays from Kafka, and the sink reads its last committed checkpoint from snapshot metadata. Longer retention bloats metadata at 10-second commits | planned, phase 2: one setting drives both |
-| S11 | Each job uses the lowest catalog access level that works, and Kafka credentials of its own | Least privilege | planned, phase 2: Kafka user per job |
-| S12 | Flink, the Kafka connector and the operator are upgraded as one set. Iceberg is one release across Flink, Spark, Trino and Polaris | They are tightly version-coupled | `make validate` (`VersionCheck`): Flink and Spark images, PyFlink, manifest, operator repository. Trino and Polaris: review |
+| S7 | Schemas are declared in git and registered. No automatic evolution | Producers must not silently change tables | `make validate`: `AvroSchema` model, one schema per topic. Deploy: the registry refuses incompatible schemas, which stops it |
+| S8 | Unparseable records go to a dead-letter topic `<topic>.dlq`; they never fail the job or vanish | Replayable errors | smoke test sends bad records |
+| S9 | Bronze keeps `_kafka_topic`, `_kafka_partition`, `_kafka_offset`, `_ingested_at` | Traceability and de-duplication downstream | the runner provides them; `make validate` requires `bronze.sql` to select them |
+| S10 | Iceberg snapshot retention exceeds the longest job outage recovered automatically (start at 24 hours); Kafka retention is longer (start at 7 days) | Recovery replays from Kafka, and the sink reads its last committed checkpoint from snapshot metadata. Longer retention bloats metadata at 10-second commits | unit test compares the two settings (`charts/kafka` `retentionHours`, maintenance `RETENTION`) |
+| S11 | Each job uses the lowest catalog access level that works, and Kafka credentials of its own | Least privilege | `charts/kafka`: one user per job, limited to its topics and group; catalog level `ingest` |
+| S12 | Flink, the Kafka connector and the operator are upgraded as one set. Iceberg is one release across Flink, Spark, Trino and Polaris | They are tightly version-coupled | `make validate` (`VersionCheck`): Flink and Spark images, PyFlink, job chart, operator repository. Trino and Polaris: review |
 
 **Silver in Flink (pattern B)** is limited to row-level work: parsing, casting, filtering, masking, de-duplication on a key within the state TTL, and enrichment from small reference tables. Duplicates that arrive later than the TTL get through, so gold models must not assume silver keys are unique forever. Multi-way joins, slowly changing history and backfills stay in dbt.
 
@@ -81,7 +81,7 @@ make events ARGS='--count 6000 --rate 100 --bootstrap-servers localhost:9092 --d
 | `user_id` (key), `product_id` | 1–500 and 1–100 |
 | `quantity`, `amount_cents` | Integer amounts |
 
-The contract is `PurchaseEvent` in `src/lakehouse/streaming/events.py`. The same `--seed` gives the same values (run ID and timestamps aside). Without `--schema` it sends JSON. Checked on 2026-12-28 against `apache/kafka:4.3.0`: 500 records sent, 500 consumed, with the reported duplicate and malformed counts and no sequence gaps.
+The contract is `PurchaseEvent` in `src/lakehouse/streaming/events.py`. The same `--seed` gives the same values (run ID and timestamps aside). Without `--avro` it sends JSON. Checked on 2026-12-28 against `apache/kafka:4.3.0`: 500 records sent, 500 consumed, with the reported duplicate and malformed counts and no sequence gaps.
 
 ## Schema registry
 
@@ -89,10 +89,10 @@ Decided 2026-12-30: Apicurio Registry with Avro. Component `schema-registry` (`c
 
 - **Product:** [Apicurio Registry](https://www.apicur.io/registry/) 3.x, Apache-2.0, storing schemas in PostgreSQL, so it uses the existing `postgres` contract. It serves the Confluent API at `/apis/ccompat/v7`. Alternative: Karapace (Apache-2.0, stores in Kafka). Confluent Schema Registry is under the Confluent Community License.
 - **Format:** Avro. Flink's built-in registry format is `avro-confluent`; no JSON Schema registry format was found.
-- **Source of truth:** `streaming/<name>/schema.avsc` in git, registered under `<topic>-value`. Today the test producer registers it; a deploy Job replaces that in phase 2.
+- **Source of truth:** `streaming/<name>/schema.avsc` in git, registered under `<topic>-value`. The `stream-jobs` chart registers it before every deploy; producers only look it up.
 - **Compatibility:** `BACKWARD_TRANSITIVE` for every subject, set by a chart hook: new fields need defaults, anything else is refused with HTTP 409. A table schema change is still a reviewed change to the stream (S7).
 - **Platform:** a small local chart, because we found no official Helm chart. `registry-url` is in Secret `lakehouse-streaming`. The registry has no authentication yet.
-- **Producer:** `lakehouse-events --schema <file>` sends Avro. Its malformed records stay, to exercise the dead-letter path.
+- **Producer:** `lakehouse-events --avro` sends Avro with the topic's newest registered schema. Its malformed records stay, to exercise the dead-letter path.
 
 **Dead letters (S8).** The Flink SQL Kafka connector has no dead-letter option. JSON can only skip bad records (losing them), and no skip option was found for `avro-confluent`, so one bad record would fail the job. So the job reads raw bytes, decodes in a PyFlink function and routes failures to `<topic>.dlq` (proven in phase 0).
 
@@ -110,20 +110,20 @@ streaming:
 | `strimzi` | `strimzi` | Operator 1.4.0, watching namespace `kafka` |
 | `kafka` | `kafka` | `charts/kafka`: Kafka 4.3.1 (KRaft) and one `KafkaUser` per consumer. Topics are not created on first use |
 | `schema-registry` | `schema-registry` | `charts/schema-registry`: Apicurio 3.3.7 on PostgreSQL |
-| `flink-operator` | `flink-operator` | Operator 1.16.1, watching `lakehouse-bench`; webhook off |
+| `flink-operator` | `flink-operator` | Operator 1.16.1, watching `streams`; webhook off |
+| `stream-jobs` | `streams` | `charts/stream-jobs`: one `FlinkDeployment` per name in `streaming.jobs`, after a hook registered its schema and topics ([flink-jobs.md](flink-jobs.md#how-a-job-is-deployed)) |
 
-- All four declare `requires: {streaming: [strimzi]}`, so with `none` nothing renders: no namespace, database or Secret.
+- All five declare `requires: {streaming: [strimzi]}`, so with `none` nothing renders: no namespace, database or Secret.
 - Clients read Secret `lakehouse-streaming` ([contracts.md](contracts.md)); `KafkaConnection` in `src/lakehouse/streaming` turns it into client and Flink settings.
 - Setting `none` again does not uninstall anything already deployed. Helm installs the Strimzi and Flink CRDs once and never upgrades them.
-- Known gaps: the broker listener has SCRAM authentication but no TLS; the registry has no authentication; all jobs share the Kafka user `bench` (S11 needs one per job, phase 2).
+- Known gaps: the broker listener has SCRAM authentication but no TLS; the registry has no authentication, so any client in the cluster could register a schema.
 - Requests on `local`: about 1.9 GiB. **On the 12 GB VM a running stream leaves no room for the hourly maintenance job** (its executor stayed `Pending` at 93% of memory requested), nor for Airbyte.
 
 _Planned:_
 
 | Area | Change |
 |---|---|
-| Catalog access | Phase 2 uses `ingest` (bronze only). Phase 3 needs a new level that writes `bronze` and `silver`: `grants_for`, `AccessLevel`, the registry model and `charts/lakehouse-core` |
-| Jobs | One generic chart renders a `FlinkDeployment` per `streaming/<name>`; replaces `make stream-up` |
+| Catalog access | Jobs have `ingest` (bronze only). Phase 3 needs a new level that writes `bronze` and `silver`: `grants_for`, `AccessLevel`, the registry model and `charts/lakehouse-core` |
 
 Catalog grants are per namespace, so a `silver` writer could technically touch dbt's silver tables. S1 is what protects them.
 
@@ -148,7 +148,7 @@ Checked on 2026-12-28; the set below ran together in phases 0 and 1.
 | Polaris 1.10.0 (deployed) | Built against it |
 | Trino 484 (chart 1.45.0) | Bundles it |
 | Spark (`docker/spark`, Java 17) | Pinned by `ICEBERG_VERSION` |
-| Flink (planned) | `iceberg-flink-runtime-2.3` 1.12.0 |
+| Flink (`docker/flink`) | `iceberg-flink-runtime-2.3` 1.12.0 |
 
 Outside this set: PyIceberg (`bench`, `load-file`) has its own version numbers, and Airbyte's destination connector ships its own library. Those are tested for compatibility, not matched. When one component needs a newer Iceberg, upgrade the set together, or record here why not.
 

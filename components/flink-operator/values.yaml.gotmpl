@@ -1,4 +1,6 @@
 # Chart: apache flink-kubernetes-operator. No session cluster: each stream is its own FlinkDeployment.
-watchNamespaces: [lakehouse-bench]   # where jobs may run; the chart creates their ServiceAccount `flink` here
+watchNamespaces: [{{ (index .Values.components "stream-jobs").namespace }}]   # where jobs may run; the chart creates their ServiceAccount `flink` here
+operatorPod:
+  annotations: {lakehouse/watched: {{ (index .Values.components "stream-jobs").namespace }}}   # the list is read at start only
 webhook:
   create: false   # needs cert-manager; the operator still validates each FlinkDeployment

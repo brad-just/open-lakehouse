@@ -1,0 +1,10 @@
+storage:
+  stateUrl: s3://{{ .Values.storage.bucket }}/flink
+  flinkConfiguration:
+    s3.endpoint: http://seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+    s3.path.style.access: "true"
+  env:
+    - {name: AWS_REGION, value: us-east-1}
+    - {name: S3_ENDPOINT, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: endpoint}}}
+    - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: access-key}}}
+    - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: lakehouse-storage, key: secret-key}}}

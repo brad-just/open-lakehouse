@@ -1,0 +1,6 @@
+# TODO: not verified against a real AWS account (docs/streaming.md, phase 4). The `flink` service account comes from the
+# Flink operator chart and still needs the IRSA role annotation.
+storage:
+  stateUrl: s3://{{ .Values.storage.bucket }}/flink
+  env:
+    - {name: AWS_REGION, value: {{ .Values.storage.region | quote }}}

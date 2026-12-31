@@ -12,7 +12,7 @@ from kubernetes import client
 from pydantic import BaseModel, ConfigDict
 
 from lakehouse.models.stream import StreamSpec
-from lakehouse.streaming.deploy import NAMESPACE, client_pod
+from lakehouse.streaming.client_pod import NAMESPACE, client_pod
 from lakehouse_smoke import env
 
 
@@ -22,7 +22,7 @@ class StreamingTarget(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     spec: StreamSpec
-    namespace: str = NAMESPACE
+    namespace: str = "streams"
 
     @classmethod
     def from_env(cls) -> StreamingTarget:
@@ -90,6 +90,24 @@ def topic_records(topic: str) -> int:
     return int(found[1])
 
 
+def kill(target: StreamingTarget, component: str) -> str:
+    """Delete the job's running JobManager or TaskManager pod without grace, like a node failure.
+
+    Args:
+        target: Stream under test.
+        component: ``jobmanager`` or ``taskmanager``.
+
+    Returns:
+        Name of the deleted pod.
+    """
+    selector = f"app={target.spec.job_name},component={component}"
+    pods = env.core().list_namespaced_pod(target.namespace, label_selector=selector).items
+    running = [pod.metadata.name for pod in pods if pod.status.phase == "Running"]
+    assert running, f"no running {component} of {target.spec.job_name}"
+    env.core().delete_namespaced_pod(running[0], target.namespace, grace_period_seconds=0)
+    return str(running[0])
+
+
 def publish(target: StreamingTarget, run_id: str, count: int, rate: int) -> Sent:
     """Run the synthetic producer as a pod and report what it sent.
 
@@ -109,9 +127,8 @@ def publish(target: StreamingTarget, run_id: str, count: int, rate: int) -> Sent
         "--duplicate-rate": 0.01,
         "--malformed-rate": 0.01,
         "--topic": target.spec.source.topic,
-        "--schema": f"/opt/streams/{target.spec.name}/{target.spec.source.schema_file}",
     }
-    command = ["-m", "lakehouse.streaming.cli", *(str(part) for pair in args.items() for part in pair)]
+    command = ["-m", "lakehouse.streaming.cli", "--avro", *(str(part) for pair in args.items() for part in pair)]
     log = run_client(f"smoke-produce-{run_id.removeprefix('smoke-')}", command)
     total = re.search(r"sent (\d+) records", log)
     assert total, log
