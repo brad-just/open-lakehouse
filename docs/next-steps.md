@@ -1,12 +1,23 @@
 # Next steps: testing and debugging
 
-_Updated 2026-12-27 after the Polaris swap._
+_Updated 2026-12-30._
 
 ## Start here
-1. Review and merge [PR #4](https://github.com/brad-just/open-lakehouse/pull/4) (Nessie to Apache Polaris).
-2. After the merge, redeploy Airflow so it reads DAGs from `main` again (the running release still tracks the PR branch `feat/polaris-catalog`, which the merge may delete):
-   `helmfile -e local -l component=airflow apply`
-3. Run `make smoke` in groups on the small VM (flows separately; see Resume below).
+The maintenance job, streaming design, demo stream (run on the local cluster 2026-12-30) and guide are on `feat/streaming-flink`.
+
+1. Review and merge the streaming PR. After the merge, preview maintenance with `--plan` before unpausing its DAGs.
+2. Confirm Apicurio with Avro, then start [roadmap phase 1](streaming.md#roadmap).
+3. Leftovers of the phase 0 spike in the local cluster: its Kafka, registry and operator are still installed (the demo reuses the operator). To remove them:
+   ```bash
+   kubectl -n lakehouse-bench delete deploy,svc spike-kafka spike-registry
+   ```
+   ```bash
+   helm uninstall flink-operator -n flink-spike-operator
+   ```
+   ```bash
+   kubectl delete namespace flink-spike-operator
+   ```
+   Also drop `iceberg.flink_spike.purchases` and its schema in Trino, if present.
 
 ## Where things stand
 
@@ -33,10 +44,12 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 1. **Cloud profiles**: `terraform plan`/apply in a scratch Azure and AWS account, then deploy. Expect chart-key fixes (ADLS auth in Trino/Polaris/Spark, Airbyte on Azure/S3 storage types, Airflow remote logging). Cloud smoke checks (ExternalSecrets, workload identity) are not written yet.
 2. **Smoke suite**: add an in-cluster Job mode (`SMOKE_MODE=incluster` is wired in `env.py` but there is no image or Job manifest), a Spark headroom skip like the Airbyte one, and observability checks once that component is enabled somewhere.
 3. **Airflow DAG delivery**: replace the per-file ConfigMap mounts with git-sync.
-4. **Polaris**: wire an external IdP (OIDC) for catalog authentication, and review snapshot/GC behaviour before relying on time travel or `expire_snapshots`.
+4. **Polaris**: wire an external IdP (OIDC) for catalog authentication, and review snapshot/GC behaviour before relying on time travel (`expire_snapshots` from Spark deletes files on `local`; cloud storage untested).
 5. **Airbyte sizing**: sync pods request ~4 GiB regardless of `JOB_MAIN_CONTAINER_*`; find the supported way to shrink the orchestrator/connector requests.
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
+8. **Stream processing**: design proposed in [streaming.md](streaming.md). Phase 0 spike and the demo stream pass on `local`; next is phase 1. Performance accepted; options for slow recovery are in the spike results.
+9. **Table maintenance for all tables**: built ([maintenance.md](maintenance.md)). After merge: preview with `--plan`, then unpause the `maintenance_*` DAGs. Spark compaction and snapshot expiry through Polaris work on `local` (2026-12-28); orphan file removal and maintenance alongside a live writer are untested.
 
 ## Debugging cheat-sheet
 

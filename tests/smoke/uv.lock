@@ -534,17 +534,20 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "confluent-kafka", marker = "extra == 'streaming'", specifier = ">=2.6" },
+    { name = "fastavro", marker = "extra == 'streaming'", specifier = ">=1.9" },
     { name = "pydantic", specifier = ">=2.9,<3" },
     { name = "pyiceberg", extras = ["pyarrow", "s3fs", "adlfs"], marker = "extra == 'bench'", specifier = "==0.9.1" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "requests", specifier = ">=2.32" },
     { name = "trino", marker = "extra == 'bench'", specifier = "==0.333.0" },
 ]
-provides-extras = ["bench"]
+provides-extras = ["bench", "streaming"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "black", specifier = "==26.12.0" },
+    { name = "fastavro", specifier = ">=1.9" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pre-commit", specifier = "==4.0.1" },
     { name = "pytest", specifier = ">=8" },

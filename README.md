@@ -47,6 +47,11 @@ make status                         # releases + any unhealthy pods
 - **Airbyte**: logs/state use the in-cluster object store; sync data goes straight to Iceberg through Polaris.
 - **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Polaris catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
 
+## Stream processing (planned)
+Kafka and Flink are not part of the platform yet. The design, layer patterns, rules and phased roadmap are in [docs/streaming.md](docs/streaming.md); a local demo job and how to write your own are in [docs/flink-jobs.md](docs/flink-jobs.md).
+
+`make events ARGS='--count 5 --rate 0'` prints synthetic purchase events for testing (add `--bootstrap-servers` for Kafka). Airflow DAGs compact and expire every Iceberg table ([docs/maintenance.md](docs/maintenance.md)).
+
 ## Smoke tests
 `make smoke` runs a [uv](https://docs.astral.sh/uv/)-managed pytest suite (`tests/smoke/`) that only tests components enabled in the profile:
 cluster and pod health → Postgres/storage contracts per consumer → per-component health (Polaris, Trino, Spark operator, Airflow, Superset, Airbyte) → flows (Trino Iceberg round trip, Spark writes / Trino reads, Airflow DAG run, Superset→Trino query, Airbyte sync).
@@ -80,7 +85,7 @@ Run `make help` for the full list: `doctor validate cluster-up cluster-down up d
 - More: `.claude/skills/troubleshoot` and [docs/next-steps.md](docs/next-steps.md).
 
 ## AI-friendly by design
-`AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
+`AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile, add-pipeline, add-streaming-job), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
 
 ## Contributing
 Run `make hooks` once after cloning: it installs git pre-commit and pre-push hooks (Black, ruff, `mypy --strict`, JSON formatting, schema drift, repo checks, gitleaks, unit tests on push) that mirror CI. `make precommit` runs them all on demand. The hooks need a reasonably recent `git`; `pre-commit` is pinned to a release that works with git 2.13 and later. `make validate` must pass. Python follows the guidelines in [AGENTS.md](AGENTS.md). Add components/backends via the skills or [docs/extending.md](docs/extending.md). Licensed Apache-2.0.

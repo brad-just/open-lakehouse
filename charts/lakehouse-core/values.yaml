@@ -24,6 +24,9 @@ catalog:
   namespace: polaris
   service: http://polaris.polaris.svc.cluster.local:8181
   name: lakehouse
+# Table maintenance: set to Airflow's namespace to let its tasks submit the Spark job.
+maintenance:
+  airflowNamespace: ""
 # Components that consume contracts; generated from components/registry.yaml `uses:` and `catalog:`.
 consumers: []
 # - {name: trino, namespace: trino, postgres: false, storage: true, catalog: admin}

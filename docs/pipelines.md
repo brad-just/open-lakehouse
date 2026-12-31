@@ -24,6 +24,8 @@ Data goes **straight from the source into Iceberg** (Parquet on the object store
 
 dbt runs on **Trino** (`dbt-trino`, `iceberg` catalog). Models default to `table` (rebuilt with `CREATE OR REPLACE TABLE`); change a model to `incremental` with `incremental_strategy: merge` and a `unique_key` when a table gets large. Model and column descriptions in `schema.yml` are written to Iceberg as table and column comments (`persist_docs`), so they show up in Trino and Superset. Tests (`unique`, `not_null`, `relationships`, and the repo's `min_rows`) run in the same `dbt build`, and a failing test fails the DAG. Model names are unique across the whole project (dbt enforces it).
 
+**Streaming sources** are not pipelines in this sense: they have no Airbyte half. They are directories under `streaming/` ([how to create a Flink job](flink-jobs.md)); which layers Flink may write is in [streaming.md](streaming.md). A table has one writer, so a dbt model must never target a table a stream writes.
+
 ## Two halves, both from code
 
 1. **Airbyte side: Terraform** (`terraform/ingestion`, provider `airbytehq/airbyte`). For each `pipeline.yaml` it creates a source and a connection (manual schedule, prefix `<name>_`), plus one shared `lakehouse-bronze` destination. Run `make ingest-plan` / `make ingest-apply`; it is idempotent. Running `terraform` directly instead also needs `TF_VAR_bronze_catalog_client_secret` (the `client-secret` in Secret `airbyte/lakehouse-catalog`), which the make targets read for you. State is local and gitignored; for a team, add a remote `backend` block to `terraform/ingestion/versions.tf`.

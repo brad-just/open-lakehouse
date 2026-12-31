@@ -9,6 +9,8 @@ from lakehouse_smoke.airflow import run_dag
 from lakehouse_smoke.polaris import CatalogSession
 from lakehouse_smoke.spark import run_spark_smoke
 
+from lakehouse.maintenance.launcher import LauncherSettings, MaintenanceLauncher
+
 
 @pytest.fixture(scope="module")
 def schema(sql, run_id):
@@ -144,3 +146,36 @@ def test_medallion_pipeline_faker_demo(sql):
     assert sql("select count(*) from iceberg.bronze.faker_demo_users")[0][0] == 500
     assert sql("select count(*) from iceberg.silver.users")[0][0] == 500
     assert sql("select count(*) from iceberg.gold.sales_by_product")[0][0] > 0
+
+
+@pytest.mark.component("spark-operator")
+@pytest.mark.component("trino")
+@pytest.mark.flow
+@pytest.mark.slow
+def test_maintenance_compacts_and_expires(sql, run_id):
+    """The maintenance job finds a table by listing its namespace, compacts it and expires old snapshots."""
+    ns = f"smoke_maint_{run_id}"
+    launcher = MaintenanceLauncher(
+        env.custom(),
+        lambda pod, namespace: env.core().read_namespaced_pod_log(pod, namespace),
+        LauncherSettings(storage_backend=env.profile().storage.backend, memory="512m", timeout_seconds=600),
+        env.REPO,
+    )
+    table = f"iceberg.{ns}.t"
+    try:
+        sql(f"create schema iceberg.{ns}")
+        sql(f"create table {table} (i int)")
+        for i in range(5):
+            sql(f"insert into {table} values ({i})")
+        # Zero retention only for this throwaway namespace, so that expiry has something to remove.
+        report = launcher.run("daily", ["--namespace", ns, "--retention-seconds", "0"])
+        assert "finished: 0 failed" in report, report
+        assert sql(f"select count(*), sum(i) from {table}") == [[5, 10]]
+        assert sql(f'select count(*) from iceberg.{ns}."t$files"')[0][0] == 1
+        assert sql(f'select count(*) from iceberg.{ns}."t$snapshots"')[0][0] == 1
+        # Orphan listing must be able to read this object store; it deletes nothing.
+        report = launcher.run("weekly", ["--namespace", ns])
+        assert "remove_orphan_files" in report and "finished: 0 failed" in report, report
+    finally:
+        sql(f"drop table if exists {table}")
+        sql(f"drop schema if exists iceberg.{ns}")

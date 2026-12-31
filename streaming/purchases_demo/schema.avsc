@@ -1,0 +1,14 @@
+{
+  "type": "record",
+  "name": "Purchase",
+  "fields": [
+    { "name": "event_id", "type": "string" },
+    { "name": "run_id", "type": "string" },
+    { "name": "sequence", "type": "long" },
+    { "name": "event_time", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+    { "name": "user_id", "type": "long" },
+    { "name": "product_id", "type": "long" },
+    { "name": "quantity", "type": "long" },
+    { "name": "amount_cents", "type": "long" }
+  ]
+}

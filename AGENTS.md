@@ -35,6 +35,17 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 - Tag every cloud resource `project`, `environment`, `managed-by=terraform`. No hardcoded regions/names in Terraform.
 - Leave `# TODO:` for deferred tuning; don't invent values you can't verify (chart keys, versions) — say so in the PR.
 
+## Table maintenance (`docs/maintenance.md`)
+Every Iceberg table is covered, found by listing the catalog. A table opts out only through its own properties.
+
+## Streaming (planned: read `docs/streaming.md` before any Kafka or Flink work)
+A job is a directory under `streaming/` (`docs/flink-jobs.md`); until phase 1 it runs only on the local demo stack.
+Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Nothing is deployed yet; build it in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
+- One writer per table (S1). Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
+- Append-only, with a declared schema and a dead-letter topic (S2, S7, S8).
+- Flink, Iceberg runtime, Kafka connector and operator versions move together (S12). Verify compatibility; do not guess.
+- Compaction and snapshot expiry ship with the first streaming job; expiry never outruns the longest tolerated outage (S10).
+
 ## Guidelines (judgment calls)
 - Prefer the smallest change that keeps `make validate` green; extend via the registry/backends rather than editing the Helmfile.
 - Resource sizing in `profiles/<env>/values/`; the base component values stay minimal.
@@ -54,6 +65,6 @@ Apply to every new Python component and to any file you substantially change. Th
 
 ## Where things live
 `components/` registry + per-component values · `backends/` per-backend values · `profiles/` env selection + sizing · `charts/lakehouse-core/` contract chart ·
-`terraform/modules/{azure,aws}` cloud backends · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
+`terraform/modules/{azure,aws}` cloud backends · `streaming/` stream jobs (planned) · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
 
 Claude Code users: skills in `.claude/skills/`, commands in `.claude/commands/` (`/up`, `/down`, `/doctor`, `/bench`).

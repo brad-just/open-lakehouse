@@ -26,6 +26,11 @@ dags:
 # Settings the DAG factory (dags/pipelines.py) uses to launch the dbt pod; its project is checked out from the same repo/branch.
 {{- $dbt := dig "dbt" (dict) .Values }}
 env:
+  # Table maintenance (dags/maintenance.py): which backend settings to use and which image holds the Spark job.
+{{- $m := dig "maintenance" (dict) .Values }}
+  - {name: STORAGE_BACKEND, value: {{ .Values.storage.backend | quote }}}
+  - {name: MAINTENANCE_IMAGE, value: {{ dig "image" "open-lakehouse/spark:dev" $m | quote }}}
+  - {name: MAINTENANCE_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $m | quote }}}
   - {name: DBT_IMAGE, value: {{ dig "image" "open-lakehouse/dbt:dev" $dbt | quote }}}
   - {name: DBT_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $dbt | quote }}}
   - {name: GIT_SYNC_REPO, value: {{ dig "repo" "" $d | quote }}}

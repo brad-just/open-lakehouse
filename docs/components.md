@@ -15,9 +15,11 @@
 | superset | apache/superset | postgres | Bundled Redis |
 | observability | kube-prometheus-stack | — | Optional, off by default |
 
+_Planned, not in the registry_ (see [streaming.md](streaming.md)): `strimzi` and `kafka` (broker, KRaft), `flink-operator` (jobs as FlinkDeployment CRDs, image in `docker/flink`).
+
 `polaris-init` runs from the locally built `open-lakehouse/bench:dev` image: run `make images load-images` before the first `make up` (`make quickstart` does). Cloud profiles need that image in a registry and `image.tools` set in `profiles/<env>/values/polaris-init.yaml.gotmpl`; `make up` refuses to deploy them without it (`scripts/preflight.py`).
 
-Version coupling to watch: Iceberg runtime (Spark image) ↔ Polaris server ↔ Trino's Iceberg connector.
+Version coupling: the Spark image, the Polaris server and Trino all use Iceberg **1.12.0** (Trino chart 1.45.0). Upgrade them together; check the bundled version of a new Trino or Polaris release first ([version set](streaming.md#version-set)). With streaming: Flink ↔ Iceberg Flink runtime ↔ Flink Kafka connector ↔ Flink operator ([version set](streaming.md#version-set)).
 
 ## Getting data in
 - **Demo data**: `make demo-data [SCALE=tiny|sf1]` (TPC-H into `iceberg.demo`, via Trino).

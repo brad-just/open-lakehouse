@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint fmt fmt-check hooks precommit schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
+.PHONY: help doctor validate lint fmt fmt-check hooks precommit schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt events stream-up stream-send stream-down quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -117,6 +117,18 @@ ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml 
 
 pipelines-validate: ## Validate pipeline definitions only
 	@scripts/py scripts/validate.py
+
+events: ## Publish synthetic events: make events ARGS='--count 100' (add --bootstrap-servers host:port for Kafka)
+	@uv run --quiet --extra streaming lakehouse-events $(ARGS)
+
+stream-up: ## Local demo stack + one stream (kind only): make stream-up NAME=purchases_demo
+	@scripts/stream-demo.sh up $(NAME)
+
+stream-send: ## Publish synthetic events to a demo stream: make stream-send NAME=purchases_demo ARGS='--count 1000'
+	@scripts/stream-demo.sh send $(NAME) $(ARGS)
+
+stream-down: ## Remove the demo stream stack (keeps the table): make stream-down NAME=purchases_demo
+	@scripts/stream-demo.sh down $(NAME)
 
 dbt: ## Run a dbt command in the dbt image, e.g. make dbt CMD=parse (parse needs no Trino; build/run need TRINO_HOST reachable)
 	@docker run --rm -e TRINO_HOST -e TRINO_PORT -e TRINO_USER -v "$(CURDIR):/repo:ro" open-lakehouse/dbt:dev $(CMD)

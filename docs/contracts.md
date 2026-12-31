@@ -30,6 +30,18 @@ Components that talk to the Iceberg catalog declare `catalog: admin|ingest|read`
 
 Levels: **admin** manages all content (Trino, Spark, bench); **ingest** may write only in namespace `bronze` (Airbyte); **read** may list and read everything, never write. Polaris cannot vend credentials for SeaweedFS (no STS), so engines keep their own object-store credentials. The `polaris-init` Job creates everything idempotently (`src/lakehouse/polaris`). To add a level or tighten a privilege edit `grants_for` in `src/lakehouse/polaris/initializer.py`.
 
+## Streaming contract (planned, not implemented)
+Selected by the profile's `streaming.backend`. Components that use it declare `uses: [streaming]` and read Secret `lakehouse-streaming`:
+
+| key | meaning |
+|---|---|
+| `bootstrap-servers` | Kafka API endpoint |
+| `security-protocol`, `sasl-mechanism` | how to connect |
+| `username`, `password` | per-consumer credentials (identity-based cloud backends omit them) |
+| `ca.crt` | broker CA when not publicly trusted |
+
+Nothing outside `backends/` may assume Strimzi. See [streaming.md](streaming.md).
+
 ## Secrets contract
 `ClusterSecretStore/lakehouse` exists on cloud profiles (ESO). Local profile has none: the platform chart generates Secrets directly.
 Known gap: all cloud components share the Postgres admin credential (`postgres.remoteKey`); per-component roles are a TODO.

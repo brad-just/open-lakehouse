@@ -17,6 +17,8 @@ catalog:
   namespace: {{ .Values.components.polaris.namespace }}
   service: http://polaris.{{ .Values.components.polaris.namespace }}.svc.cluster.local:8181
   name: lakehouse
+maintenance:
+  airflowNamespace: {{ if and (hasKey .Values.components "airflow") (hasKey .Values.components "spark-operator") }}{{ .Values.components.airflow.namespace }}{{ else }}""{{ end }}
 consumers:
   - name: bench          # benchmark Jobs read object-store and catalog credentials from here
     namespace: lakehouse-bench
