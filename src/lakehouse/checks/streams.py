@@ -10,7 +10,7 @@ from lakehouse.streaming.avro import columns
 
 
 class StreamCheck(Check):
-    """Streams parse, have a usable schema and model, and no two write the same table."""
+    """Streams parse, have a usable schema and model, and nothing else writes their table (rule S1)."""
 
     name = "streams"
 
@@ -18,6 +18,8 @@ class StreamCheck(Check):
         """Validate every stream definition."""
         out: list[Finding] = []
         writers: dict[str, str] = {}
+        # Airbyte names its tables bronze.<pipeline>_<stream>. dbt writes only silver and gold, which no stream may.
+        pipelines = [path.parent.name for path in ctx.pipeline_files()]
         for path in sorted((ctx.root / "streaming").glob("*/stream.yaml")):
             rel = path.relative_to(ctx.root)
             try:
@@ -34,4 +36,7 @@ class StreamCheck(Check):
             if spec.sink.table in writers:
                 out.append(self.finding(f"{rel}: {spec.sink.table} is already written by {writers[spec.sink.table]}"))
             writers[spec.sink.table] = spec.name
+            for pipeline in pipelines:
+                if spec.sink.table.startswith(f"bronze.{pipeline}_"):
+                    out.append(self.finding(f"{rel}: {spec.sink.table} belongs to pipeline {pipeline} (Airbyte)"))
         return out

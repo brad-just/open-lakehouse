@@ -67,8 +67,8 @@
     },
     "checkpoint_seconds": {
       "default": 10,
-      "maximum": 600,
-      "minimum": 1,
+      "maximum": 30,
+      "minimum": 5,
       "title": "Checkpoint Seconds",
       "type": "integer"
     }

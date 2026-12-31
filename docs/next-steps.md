@@ -1,16 +1,15 @@
 # Next steps: testing and debugging
 
-_Updated 2026-12-30._
+_Updated 2026-12-31._
 
 ## Start here
-Paused 2026-12-30 with the cluster stopped. Phase 1 and table maintenance are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). After [resuming](#resume-the-local-environment), in order:
+Streaming phase 1, table maintenance and the first phase 2 checks are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). In order:
 
-1. **Make hourly maintenance fit next to a stream.** Its Spark executor stayed `Pending` (93% of memory requested, with Airbyte, Airflow and Superset at 0). Options: run small modes on the driver alone, shrink the requests on `local`, or give the VM more memory. Then rerun it while `make stream-send` is publishing, and check that the file count drops and no rows change.
-2. **Check that the platform fits with streaming on**: about 2 GB was free with everything but Superset running. If Airbyte syncs no longer fit, turn `streaming.backend` off in `local` by default.
-3. **Check the `maintenance_weekly` run** started on 2026-12-30 (it only lists orphan files).
-4. **Finish the cleanup**: the two failed `pipeline-faker-demo-airbyte-sync-*` pods in `airflow`; the six finished `bench-*` SparkApplications in `lakehouse-bench` (results are in `bench/results/`); tables `smoke_e7c9ea62.t` and `smoke_8da3dab7.t` with their schemas; `s3://lakehouse/flink/spike/`. The empty namespaces `flink-spike-operator`, `minio` and `nessie` must be deleted by a person.
-5. **Merge the PR, then point Airflow back at `main`.** The local release follows the feature branch, because `main` has no maintenance DAGs yet. After the merge, `make up COMPONENT=airflow` switches it back. Running `make up` *before* the merge also switches it, which removes the maintenance DAGs; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
-6. **[Phase 2](streaming.md#roadmap)**: the job chart (state kept across upgrades, HA, one Kafka user per job, catalog level `ingest`), schema registration at deploy, and checks S1–S4, S7, S12.
+1. **Merge the PR, then point Airflow back at `main`** with `make up COMPONENT=airflow`. Until then the local release follows the feature branch, because `main` has no maintenance DAGs. Running `make up` *before* the merge removes them; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
+2. **Delete the empty namespaces** `flink-spike-operator`, `minio` and `nessie` (a person must do this).
+3. **[Phase 2](streaming.md#roadmap), the rest**: the job chart (state kept across upgrades, HA, one Kafka user per job, catalog level `ingest`), schema registration at deploy, checks S4 and S7, and the exit test. S1, S3 and S12 are checked by `make validate`.
+
+With every service at 1 replica and no job running, about 740 MB is free, so keep Superset at 0 unless you need it. The local VM is short of **CPU**, not only memory. After a start or a scale-up the load passes 60 on 4 cores, health checks time out, and Airflow and Airbyte restart; runs started then fail. Wait until the load is below about 15 and all pods are ready. The Airflow scheduler's own check (an `airflow` command every period, 20 s limit) still restarts it under load.
 
 ## Where things stand
 
@@ -38,11 +37,12 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 2. **Smoke suite**: add an in-cluster Job mode (`SMOKE_MODE=incluster` is wired in `env.py` but there is no image or Job manifest), a Spark headroom skip like the Airbyte one, and observability checks once that component is enabled somewhere.
 3. **Airflow DAG delivery**: replace the per-file ConfigMap mounts with git-sync.
 4. **Polaris**: wire an external IdP (OIDC) for catalog authentication, and review snapshot/GC behaviour before relying on time travel (`expire_snapshots` from Spark deletes files on `local`; cloud storage untested).
-5. **Airbyte sizing**: sync pods request ~4 GiB regardless of `JOB_MAIN_CONTAINER_*`; find the supported way to shrink the orchestrator/connector requests.
+5. **Airbyte sizing**: a `faker_demo` sync reserved 768 MiB on 2026-12-31, not the ~4 GiB noted earlier. Confirm with a real source.
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
-8. **Stream processing**: phase 1 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication, per-job Kafka users.
-9. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: the hourly run beside a stream, orphan deletion, alerts.
+8. **Reliability on a real cluster**: 3 Kafka brokers, 2 Polaris replicas, spread rules, multi-zone Postgres in Terraform, and `schema_registry_db` in the Terraform database lists. None is set yet.
+9. **Stream processing**: phase 1 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication, per-job Kafka users.
+10. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: orphan deletion, alerts.
 
 ## Debugging cheat-sheet
 
@@ -56,5 +56,6 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 | Trino cannot reach the catalog | `make logs COMPONENT=polaris`; the REST path is `/api/catalog` on port 8181 (token at `/api/catalog/v1/oauth/tokens`) |
 | Spark job fails or hangs | `kubectl -n lakehouse-bench get sparkapplication`; a Pending executor means no memory; jobs only run in namespaces listed under `spark.jobNamespaces` |
 | Airflow install hangs | Helm hooks + `--wait` deadlock: jobs must have `useHelmHooks: false` (already set) |
-| Airbyte sync pod Pending | Sync pods request ~4 GiB; scale Trino/Superset down or use a bigger VM |
+| Airbyte sync pod Pending | Not enough free memory: scale Superset down or use a bigger VM |
+| Airbyte pods restart together, over and over | Killed by their health checks before the JVMs are up. Startup allowances are in `components/airbyte/values.yaml.gotmpl`; wait for the load to fall |
 | Any smoke failure | `make smoke SMOKE_ARGS='-k <name> -x'`; each test names the component it covers |

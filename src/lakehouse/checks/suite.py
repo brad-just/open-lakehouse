@@ -7,11 +7,12 @@ from lakehouse.checks.pipelines import PipelineCheck
 from lakehouse.checks.registry import ProfileCheck, RegistryCheck
 from lakehouse.checks.secrets import SecretScan
 from lakehouse.checks.streams import StreamCheck
+from lakehouse.checks.versions import VersionCheck
 
 
 def default_checks() -> list[Check]:
     """The checks `make validate` runs, in order."""
-    return [RegistryCheck(), ProfileCheck(), PipelineCheck(), StreamCheck(), SecretScan()]
+    return [RegistryCheck(), ProfileCheck(), PipelineCheck(), StreamCheck(), VersionCheck(), SecretScan()]
 
 
 def run_checks(ctx: RepoContext, checks: Sequence[Check] | None = None) -> list[Finding]:

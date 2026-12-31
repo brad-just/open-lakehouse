@@ -55,8 +55,8 @@ make stream-down NAME=purchases_demo
    | `name` | Must equal the directory |
    | `source.topic` | Kafka topic. Bad records go to `<topic>.dlq` |
    | `source.schema` | Avro file in the same directory |
-   | `sink.table` | `bronze.<table>`. One writer per table |
-   | `checkpoint_seconds` | 1–600. How often new rows become visible; shorter means more small files |
+   | `sink.table` | `bronze.<table>`. One writer per table; names starting with a pipeline's name belong to Airbyte |
+   | `checkpoint_seconds` | 5–30. How often new rows become visible; shorter means more small files |
 
 3. Edit `schema.avsc`. Supported field types: `string`, `long`, `int`, `double`, `boolean`, `timestamp-millis`, and `["null", <type>]`. Anything else fails `make validate`.
 4. Edit `bronze.sql`: a single `SELECT ... FROM events`, without `INSERT` or a trailing statement. `events` has every schema field plus `_kafka_partition` and `_kafka_offset`. A `timestamp-millis` field arrives as epoch milliseconds: convert it with `TO_TIMESTAMP_LTZ(col, 3)`. Quote reserved words with backticks (`` `sequence` ``).

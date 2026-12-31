@@ -1,6 +1,6 @@
 # Flink job image: Flink + the Iceberg and Kafka jars + PyFlink + the job runner and stream definitions.
 # Build from the repo root (`make stream-up` does). Jar versions move together (docs/streaming.md, rule S12).
-FROM flink:2.3-java17
+FROM flink:2.3.1-java17
 USER root
 ARG MAVEN=https://repo1.maven.org/maven2
 RUN set -eux; cd /opt/flink/lib; \

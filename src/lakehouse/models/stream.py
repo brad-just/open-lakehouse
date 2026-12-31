@@ -64,7 +64,7 @@ class StreamSpec(BaseModel):
     description: str | None = None
     source: StreamSource
     sink: StreamSink
-    checkpoint_seconds: int = Field(default=10, ge=1, le=600)
+    checkpoint_seconds: int = Field(default=10, ge=5, le=30)  # rule S3
 
     @property
     def job_name(self) -> str:
