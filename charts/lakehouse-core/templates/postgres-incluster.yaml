@@ -57,6 +57,10 @@ spec:
   instances: {{ .Values.postgres.inCluster.instances }}
   storage:
     size: {{ .Values.postgres.inCluster.storageSize }}
+  livenessProbeTimeout: {{ .Values.postgres.inCluster.livenessProbeTimeout }}
+{{- with .Values.postgres.inCluster.resources }}
+  resources: {{- toYaml . | nindent 4 }}
+{{- end }}
   managed:
     roles:
 {{- range .Values.consumers }}

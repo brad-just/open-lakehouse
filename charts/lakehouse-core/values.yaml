@@ -14,6 +14,8 @@ postgres:
   inCluster:
     instances: 1
     storageSize: 10Gi
+    resources: {}             # set requests in the profile: every component depends on this database
+    livenessProbeTimeout: 120 # seconds without an answer before a restart (operator default 30): busy is not dead
 secrets:
   backend: generated    # generated | aws-secrets-manager | azure-key-vault
   keyVaultUrl: ""
