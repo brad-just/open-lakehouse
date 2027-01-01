@@ -15,7 +15,7 @@ Optional, on in `local` (see [streaming.md](streaming.md)): producers ──► 
 5. **Spark via operator, custom image** (Iceberg/S3A/ABFS JARs) — no Bitnami images.
 6. **Apache Polaris is the catalog** (Iceberg REST, OAuth2, role-based access control), pluggable through the Iceberg REST protocol. It replaced Nessie because Polaris is more actively maintained and offers fine-grained access control; Nessie's branching is not needed. Catalog data was recreated, not migrated.
 7. **Deterministic core, advisory skills**: `make`/scripts/schemas enforce; skills and AGENTS.md guide.
-8. **Streaming is Kafka (KRaft, Strimzi) plus Flink (Kubernetes operator)** — _accepted; platform built, job chart is phase 2_. The target is seconds (tables queryable within about 30 s); Flink fits that better than Spark micro-batches and gives event-time, state and a CDC path. Jobs are PyFlink with Flink SQL. Gated on the phase 0 spike.
+8. **Streaming is Kafka (KRaft, Strimzi) plus Flink (Kubernetes operator)** — _accepted; platform and job chart built_. The target is seconds (tables queryable within about 30 s); Flink fits that better than Spark micro-batches and gives event-time, state and a CDC path. Jobs are PyFlink with Flink SQL. Gated on the phase 0 spike.
 9. **Stream through silver, built bronze-first** — _accepted; bronze works, silver is phase 3_. Flink owns `bronze` and row-level `silver` for streaming sources; dbt owns the rest and `gold`. One writer per table. No Kappa replay architecture.
 10. **Table maintenance ships with the first streaming job** — _built_. Compaction and snapshot expiry run as scheduled Spark jobs, separate from ingestion.
 

@@ -1,6 +1,6 @@
 # Stream processing: design and roadmap
 
-**Status: phase 1 (platform) is built and runs on the `local` profile; every other profile leaves it off.** On the 4 CPU / 12 GB VM, `pipeline_faker_demo` passed with the streaming services running, no stream job and Superset at 0 (2026-12-31, 16 minutes). Jobs still start through `make stream-up` until the job chart (phase 2). Sections marked _planned_ describe later phases.
+**Status: phases 1 (platform) and 2 (bronze) are built and proven on the `local` profile; every other profile leaves streaming off.** On the 4 CPU / 12 GB VM, `pipeline_faker_demo` passed with the streaming services running, no stream job and Superset at 0 (2026-12-31, 16 minutes). Sections marked _planned_ describe later phases.
 
 ## Goal and non-goals
 
@@ -175,21 +175,21 @@ Memory in use: JobManager 0.6 GiB, TaskManager 0.9 GiB, operator 0.36 GiB. The t
 Findings to carry into phases 1 and 2:
 - **Recovery misses the latency target.** After the TaskManager was deleted, p95 was 92 s (max 100 s) over the following four minutes.
 - **The dead-letter topic is at-least-once:** one record appeared twice after the restart. Consumers must tolerate that, or the sink needs transactions.
-- **Flink logs credentials.** PyFlink logs the whole environment at `INFO`, including the catalog credential. The job chart must set `org.apache.flink.client.python.PythonEnvUtils` to `WARN` and `enableServiceLinks: false`.
+- **Flink logs credentials.** PyFlink logs the whole environment at `INFO`, including the catalog credential. The job chart sets `org.apache.flink.client.python.PythonEnvUtils` to `WARN` and `enableServiceLinks: false`.
 - **Startup is slow:** about 2–3 minutes to `RUNNING` at half a CPU. The 4-CPU VM could not schedule one CPU each for JobManager and TaskManager, with Airbyte, Airflow and Superset scaled down.
 - Jars needed beyond the base image: Iceberg runtime and AWS bundle, Kafka SQL connector, `hadoop-client-api`, `hadoop-client-runtime`, `commons-logging`, and the S3 filesystem plugin. The base image has no Python.
 - The operator installs from `https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.16.1/` with its webhook off.
 
 Performance in normal running was accepted on 2026-12-29. The recovery figure is noted, not a blocker.
 
-Possible next steps, none started:
+Possible next steps:
 
 | Finding | Option | Phase |
 |---|---|---|
-| Slow recovery | Measure where the time goes, then a standby TaskManager, task-local recovery or faster operator restarts | 4 |
+| Slow recovery (p95 208–417 s in phase 2) | Measure where the time goes, then a standby TaskManager, task-local recovery or faster operator restarts | 4 |
 | Slow startup, tight CPU | Size requests per profile; check the job fits the `ci` profile | 1 |
-| At-least-once dead letters | Document it for consumers; use a transactional sink only if one needs it | 2 |
-| Credentials in logs | Put the log setting and `enableServiceLinks: false` in the job chart | 2 |
+| At-least-once dead letters | Documented here; use a transactional sink only if one needs it | 2 |
+| Credentials in logs | Done: both settings are in the job chart | 2 |
 | Measured at 100 events/s only | Raise the rate until latency or memory limits it | 4 |
 
 A demo stream built on these results is in `streaming/purchases_demo` ([how to write a job](flink-jobs.md)); it ran on the local cluster on 2026-12-30 and passed the streaming smoke checks (`tests/smoke/tests/test_40_streaming.py`).
@@ -207,6 +207,25 @@ On `local`, deployed with the same `helmfile apply` that `make up` runs:
 
 Not tested: more than one broker, a Kafka restart under load, upgrades, `ci` with streaming on, any cloud profile.
 
+## Phase 2 results (2026-12-31)
+
+On `local`, with Airbyte, Airflow and Superset at 0, 100 events/s, 10 s checkpoints:
+
+| Exit criterion or rule | Result |
+|---|---|
+| Visible in Trino within 30 s (p95) | **Passed: p95 21 s**, p50 17 s, from creating an event to the commit (986 rows). Phase 0 measured 11 s by another method |
+| Killing the TaskManager loses and duplicates nothing | Passed: 5,936 of 5,936 rows, one per Kafka offset |
+| The same for the JobManager (high availability) | Passed: 5,936 of 5,936 |
+| Bad record reaches the dead-letter topic | Passed |
+| Upgrade keeps state, and adds a column (S5, S7) | Passed: a field added to the schema and `bronze.sql` while 30,000 events arrived. The job restored its last checkpoint; all 29,685 valid records landed once |
+| Refused schema stops the deploy (S7) | Passed: HTTP 409, the release rolled back and the running job was untouched |
+| Savepoint | Passed when triggered by hand. The 6-hour schedule has not been observed |
+| Least privilege (S11) | Passed: a job's user sees only its two topics; the job creates and alters its table with catalog level `ingest` |
+
+**Recovery is slow on this VM, and slower than in phase 0.** Events sent around the failure were late by p95 208 s (TaskManager) and 417 s (JobManager); the 30-second target holds only in normal running. After the JobManager was killed, its replacement spent about 85 s in the PyFlink program before the job was restored. An upgrade took about 7 minutes end to end, including an image build.
+
+Not tested: a node loss (there is one node), more than one job at once, `ci` with streaming on, any cloud profile.
+
 ## Roadmap
 
 Each phase is one or more pull requests that keep `make validate` green. A phase is done only when its exit criteria are shown, not assumed.
@@ -217,7 +236,7 @@ Each phase is one or more pull requests that keep `make validate` green. A phase
 | Maintenance (on since 2026-12-30) | [Policy for all tables](maintenance.md) | Done 2026-12-31: daily run, and hourly run on a streaming table while its job wrote |
 | 0. Spike (done 2026-12-29) | Version set, image, footprint | A PyFlink job writes a Polaris table on kind that Trino and Spark read, and Spark compacts it while the job writes; measured memory and produce-to-query latency recorded here; Kafka connector confirmed; a bad Avro record reaches a dead-letter topic |
 | 1. Platform (done 2026-12-30) | `strimzi`, `kafka`, `schema-registry`, `flink-operator`, `streaming` profile key and contract | `make up` with streaming enabled; smoke test registers a schema, produces and consumes a message; other profiles render unchanged |
-| 2. Bronze (pattern A) | Stream spec and schema, runner, job chart, one demo stream fed by `lakehouse-events`, [maintenance](maintenance.md) running, checks S1–S4, S7, S12 (S1, S3, S12 done) | Smoke test: produce → row in `iceberg.bronze` visible in Trino within 30 seconds (p95); killing the TaskManager loses and duplicates nothing; bad record lands in the DLQ |
+| 2. Bronze (pattern A) (done 2026-12-31) | Stream spec and schema, runner, job chart, one demo stream fed by `lakehouse-events`, [maintenance](maintenance.md) running, checks S1–S4, S7, S12 | Smoke test: produce → row in `iceberg.bronze` visible in Trino within 30 seconds (p95); killing the TaskManager loses and duplicates nothing; bad record lands in the DLQ |
 | 3. Silver (pattern B) | New catalog level, silver SQL for the demo stream, dbt gold on top | One writer per table verified; upgrade from a savepoint succeeds |
 | 4. Cloud and operations | Kafka backends for managed services (MSK, Event Hubs Kafka API: both unverified), S3/ADLS checkpoints, metrics and alerts on checkpoint failures and consumer lag | Deployed to a real account, not only rendered |
 | Later | CDC with Debezium, upsert tables, selective streaming gold | Separate design notes |

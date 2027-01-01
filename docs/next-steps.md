@@ -3,11 +3,12 @@
 _Updated 2026-12-31._
 
 ## Start here
-Streaming phase 1, table maintenance and the first phase 2 checks are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). In order:
+Table maintenance and streaming phases 1 and 2 are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). In order:
 
 1. **Merge the PR, then point Airflow back at `main`** with `make up COMPONENT=airflow`. Until then the local release follows the feature branch, because `main` has no maintenance DAGs. Running `make up` *before* the merge removes them; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
 2. **Delete the empty namespaces** `flink-spike-operator`, `minio` and `nessie` (a person must do this).
-3. **[Phase 2](streaming.md#roadmap), the rest**: the job chart (state kept across upgrades, HA, one Kafka user per job, catalog level `ingest`), schema registration at deploy, checks S4 and S7, and the exit test. S1, S3 and S12 are checked by `make validate`.
+3. **[Phase 3](streaming.md#roadmap)**: a catalog level that writes `bronze` and `silver`, silver SQL for the demo stream, dbt gold on top.
+4. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. Decide whether to look at it before phase 4.
 
 With every service at 1 replica and no job running, about 740 MB is free, so keep Superset at 0 unless you need it. The local VM is short of **CPU**, not only memory. After a start or a scale-up the load passes 60 on 4 cores, health checks time out, and Airflow and Airbyte restart; runs started then fail. Wait until the load is below about 15 and all pods are ready. The Airflow scheduler's own check (an `airflow` command every period, 20 s limit) still restarts it under load.
 
@@ -41,7 +42,7 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
 8. **Reliability on a real cluster**: 3 Kafka brokers, 2 Polaris replicas, spread rules, multi-zone Postgres in Terraform, and `schema_registry_db` in the Terraform database lists. None is set yet.
-9. **Stream processing**: phase 1 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication, per-job Kafka users.
+9. **Stream processing**: phases 1 and 2 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication.
 10. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: orphan deletion, alerts.
 
 ## Debugging cheat-sheet
