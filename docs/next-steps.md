@@ -10,7 +10,7 @@ Table maintenance and streaming phases 1 and 2 are on `feat/streaming-flink` ([P
 3. **[Phase 3](streaming.md#roadmap)**: a catalog level that writes `bronze` and `silver`, silver SQL for the demo stream, dbt gold on top.
 4. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. Decide whether to look at it before phase 4.
 
-With every service at 1 replica and no job running, about 740 MB is free, so keep Superset at 0 unless you need it. The local VM is short of **CPU**, not only memory. After a start or a scale-up the load passes 60 on 4 cores, health checks time out, and Airflow and Airbyte restart; runs started then fail. Wait until the load is below about 15 and all pods are ready. The Airflow scheduler's own check (an `airflow` command every period, 20 s limit) still restarts it under load.
+With every service at 1 replica and no job running, about 740 MB is free, so keep Superset at 0 unless you need it. The local VM is short of **CPU**, not only memory. After a start or a scale-up the load passes 60 on 4 cores, health checks time out, and Airflow and Airbyte restart; runs started then fail. Wait until the load is below about 15 and all pods are ready. Airflow's checks now allow for a slow start (its services stayed up at a load of 54 on 2026-12-31), but tasks that start before its API server is ready still fail and retry. When Airflow comes back after a pause it also runs what it missed, so bring Airbyte back only once those runs are done.
 
 ## Where things stand
 

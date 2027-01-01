@@ -45,3 +45,14 @@ extraEnvFrom: |
 # Helm hooks + `helm --wait` deadlock (pods wait for the migration Job, which only starts after the wait): run the jobs as plain resources.
 migrateDatabaseJob: {useHelmHooks: false}
 createUserJob: {useHelmHooks: false}
+# Everything here takes over a minute to start on a loaded node, and the exec checks start a whole `airflow` command each time.
+# With the chart's limits (60 s to start, 20 s per check) Kubernetes restarts them as they come up, which adds more load.
+apiServer:
+  startupProbe: {failureThreshold: 30}
+scheduler:
+  startupProbe: {timeoutSeconds: 60, failureThreshold: 30}
+  livenessProbe: {timeoutSeconds: 60}
+dagProcessor:
+  livenessProbe: {initialDelaySeconds: 120, timeoutSeconds: 60}
+triggerer:
+  livenessProbe: {initialDelaySeconds: 120, timeoutSeconds: 60}
