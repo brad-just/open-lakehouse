@@ -126,7 +126,7 @@ def sources(target: StreamingTarget) -> list[str]:
 
 
 def upgrade_from_savepoint(target: StreamingTarget, timeout: float = 900) -> str:
-    """Restart the job through a savepoint, as an upgrade with ``upgradeMode: savepoint`` does.
+    """Restart the job through a savepoint, as every upgrade of a stream does (``upgradeMode: savepoint``).
 
     Args:
         target: Stream under test.
@@ -135,20 +135,17 @@ def upgrade_from_savepoint(target: StreamingTarget, timeout: float = 900) -> str
     Returns:
         Path of the savepoint the job was restored from.
     """
-    _patch(target, {"restartNonce": time.time_ns() // 10**9, "job": {"upgradeMode": "savepoint"}})
-    try:
+    _patch(target, {"restartNonce": time.time_ns() // 10**9})
 
-        def restored() -> str | None:
-            job = deployment(target) or {}
-            status = job.get("status", {})
-            settled = status.get("observedGeneration") == job["metadata"]["generation"]
-            stable = status.get("reconciliationStatus", {}).get("state") == "DEPLOYED"
-            state = status.get("jobStatus", {})
-            return state.get("upgradeSavepointPath") if settled and stable and state.get("state") == "RUNNING" else None
+    def restored() -> str | None:
+        job = deployment(target) or {}
+        status = job.get("status", {})
+        settled = status.get("observedGeneration") == job["metadata"]["generation"]
+        stable = status.get("reconciliationStatus", {}).get("state") == "DEPLOYED"
+        state = status.get("jobStatus", {})
+        return state.get("upgradeSavepointPath") if settled and stable and state.get("state") == "RUNNING" else None
 
-        return env.wait_for(restored, timeout=timeout, what=f"{target.spec.job_name} to run from a savepoint") or ""
-    finally:
-        _patch(target, {"job": {"upgradeMode": "last-state"}})
+    return env.wait_for(restored, timeout=timeout, what=f"{target.spec.job_name} to run from a savepoint") or ""
 
 
 def _patch(target: StreamingTarget, spec: dict[str, Any]) -> None:
