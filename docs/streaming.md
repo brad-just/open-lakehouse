@@ -234,9 +234,10 @@ On `local`, with Airbyte, Airflow and Superset at 0 and 10 s checkpoints. The de
 | Changing `silver.sql` on a running job (a filter and a column) | Passed: it restored its checkpoint, 1,000 repeated events stayed out of silver, and new rows have the column. No event arrived during that switch |
 | Adding silver to a running bronze-only job with fixed operator IDs | Passed with events arriving: 17,818 of 17,818 deliveries in bronze once, and silver has every event from the switch on. **It first failed:** the chart's `last-state` upgrade also wanted a stateless step back that adding silver had renumbered. Upgrades now go through a savepoint (S5) |
 | Upgrading a **phase 2** job in place | **Refused by Flink**, as it should be: phase 2 jobs have no fixed operator IDs, so their state does not fit. Going back to the old version lost and repeated nothing |
-| Handing over such a job without its state | Passed, twice, with events arriving: 8,903 of 8,903 and 23,742 of 23,742 deliveries in bronze once. Steps: [flink-jobs.md](flink-jobs.md#when-the-old-state-does-not-fit) |
+| Handing over such a job without its state | Passed, three times, with events arriving: every delivery in bronze once (8,903, 23,742 and 23,742). Steps: [flink-jobs.md](flink-jobs.md#when-the-old-state-does-not-fit) |
 | Access level `stream` (S11) | Passed: writes `bronze` and `silver`, refused in `gold`, cannot drop a table |
-| dbt gold on a schedule | _Being tested_ |
+| Hourly maintenance covers silver | Passed, from its schedule: 61 files became 1, all 65,228 rows kept. No stream was running |
+| dbt gold on a schedule | Passed: Airflow ran it at 05:45 UTC by itself in about a minute. All 65,228 events counted once; purchases, units and revenue equal silver |
 
 Single measurements on a small VM: compare them with phase 2 as an indication, not a benchmark. A job that fails while starting needs a [restore by hand](flink-jobs.md#when-the-old-state-does-not-fit); the operator does not go back by itself.
 
