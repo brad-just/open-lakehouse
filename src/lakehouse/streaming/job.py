@@ -17,8 +17,9 @@ from pyflink.datastream import StreamExecutionEnvironment
 from pyflink.table import DataTypes, StreamTableEnvironment
 from pyflink.table.udf import ScalarFunction, udf
 
+from lakehouse.models.avro import columns
 from lakehouse.models.stream import MODEL_FILE, StreamSpec
-from lakehouse.streaming.avro import Decoder, columns
+from lakehouse.streaming.avro import Decoder, UndecodableRecordError
 from lakehouse.streaming.connection import KafkaConnection
 from lakehouse.streaming.registry_client import SchemaRegistry
 
@@ -44,7 +45,10 @@ class JobSettings(BaseModel):
 
 
 class DecodeAvro(ScalarFunction):
-    """Decodes one value to a row; NULL for anything unreadable, which the job sends to the dead-letter topic."""
+    """Decodes one value to a row; NULL for an unreadable record, which the job sends to the dead-letter topic.
+
+    A registry failure is raised instead: the job restarts from its checkpoint and reads the record again.
+    """
 
     def __init__(self, registry_url: str, schema: dict[str, Any]) -> None:
         """Remember what to decode; the registry client is created on the worker."""
@@ -59,9 +63,9 @@ class DecodeAvro(ScalarFunction):
             self._decoder = Decoder(SchemaRegistry(self._registry_url).fetch, self._schema)
         try:
             record = self._decoder.decode(value or b"")
-            return Row(*(record[name] for name in self._names))
-        except Exception:  # noqa: BLE001 - every unreadable record is a dead letter
+        except UndecodableRecordError:
             return None
+        return Row(*(record[name] for name in self._names))
 
 
 def _data_type(name: str) -> Any:

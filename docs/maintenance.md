@@ -16,7 +16,7 @@ The job **discovers tables by listing the catalog**, never from a hand-kept list
 
 New DAGs are paused by default in Airflow: unpause them to start. The first `daily` run expires snapshots older than 7 days **on every table**. Preview it first: run the job with `--mode daily --plan`, which changes nothing. Job options: `--namespace`, `--plan`, `--delete-orphans`, and `--retention-seconds` (only with `--namespace`, for tests).
 
-Cloud profiles must push the Spark image to a registry and set `maintenance.image` in `profiles/<env>/values/airflow.yaml.gotmpl`.
+Cloud profiles must push the Spark image to a registry and set `maintenance.image` in `profiles/<env>/profile.yaml`. The job uses the profile's `storage.region`.
 
 ## Policy
 | | Batch tables (default) | Streaming tables (`lakehouse.maintenance.class=streaming`) |

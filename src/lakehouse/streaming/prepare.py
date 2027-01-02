@@ -8,7 +8,8 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -18,9 +19,19 @@ from lakehouse.models.stream import StreamSpec
 
 log = logging.getLogger(__name__)
 
+# Within the stream-jobs release's Helm timeout (600 s in components/registry.yaml), with time left for the work itself.
+KAFKA_WAIT_SECONDS = 480.0
+
+
+class KafkaNotReadyError(RuntimeError):
+    """Kafka did not accept this client in time."""
+
 
 class Topics(Protocol):
     """Creates Kafka topics (``TopicAdmin``)."""
+
+    def reachable(self) -> bool:
+        """Whether the broker answers and accepts the credentials."""
 
     def create(self, topic: str) -> bool:
         """Create a topic unless it exists; returns whether it was created."""
@@ -36,15 +47,43 @@ class Schemas(Protocol):
 class StreamPreparer:
     """Brings the broker and the registry to the state a stream declares."""
 
-    def __init__(self, topics: Topics, schemas: Schemas) -> None:
+    def __init__(
+        self,
+        topics: Topics,
+        schemas: Schemas,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """Create the preparer.
 
         Args:
             topics: Kafka topics.
             schemas: Schema registry.
+            sleep: Pause function.
+            clock: Monotonic time in seconds.
         """
         self._topics = topics
         self._schemas = schemas
+        self._sleep = sleep
+        self._clock = clock
+
+    def wait_for_kafka(self, timeout: float = KAFKA_WAIT_SECONDS) -> None:
+        """Wait until the broker runs and this client's user exists.
+
+        On a first install Helm does not wait for either: both are created by Strimzi after the kafka release is done.
+
+        Args:
+            timeout: Seconds to wait.
+
+        Raises:
+            KafkaNotReadyError: If that takes longer.
+        """
+        deadline = self._clock() + timeout
+        while not self._topics.reachable():
+            if self._clock() >= deadline:
+                raise KafkaNotReadyError(f"Kafka is not reachable, or refuses the login, after {timeout:.0f}s")
+            log.info("waiting for Kafka")
+            self._sleep(5)
 
     def prepare(self, stream_dir: Path) -> None:
         """Register the stream's schema, then create its topic and dead-letter topic.
@@ -75,6 +114,11 @@ def main(argv: Sequence[str]) -> int:
         log.error("usage: prepare <stream dir>...")
         return 2
     preparer = StreamPreparer(TopicAdmin(KafkaConnection.from_env()), SchemaRegistry(os.environ["SCHEMA_REGISTRY_URL"]))
+    try:
+        preparer.wait_for_kafka()
+    except KafkaNotReadyError as error:
+        log.error("%s", error)
+        return 1
     for stream_dir in argv:
         try:
             preparer.prepare(Path(stream_dir))

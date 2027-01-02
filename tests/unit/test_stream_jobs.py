@@ -1,5 +1,8 @@
 import json
+import re
 import shutil
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,12 +15,14 @@ from lakehouse.checks.base import RepoContext
 from lakehouse.checks.streams import StreamCheck, StreamStateCheck
 from lakehouse.checks.versions import VersionCheck
 from lakehouse.maintenance.spark_job import RETENTION
+from lakehouse.models.avro import columns
 from lakehouse.models.yamlio import read_yaml
-from lakehouse.streaming.avro import AvroEventSource, Decoder, columns
-from lakehouse.streaming.client_pod import client_pod
+from lakehouse.streaming.avro import AvroEventSource, Decoder, UndecodableRecordError
+from lakehouse.streaming.client_pod import IMAGE, client_pod
 from lakehouse.streaming.connection import SECRET_ENV, KafkaConnection
 from lakehouse.streaming.generator import GeneratorSettings, RecordKind, SyntheticPurchaseSource
-from lakehouse.streaming.prepare import StreamPreparer
+from lakehouse.streaming.prepare import KafkaNotReadyError, StreamPreparer
+from lakehouse.streaming.registry_client import SchemaRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / "streaming/purchases_demo"
@@ -33,7 +38,7 @@ def test_demo_schema_matches_the_synthetic_events() -> None:
     for _, record in zip(range(50), encoded, strict=False):
         seen.add(record.kind)
         if record.kind is RecordKind.MALFORMED:
-            with pytest.raises(ValueError):
+            with pytest.raises(UndecodableRecordError):
                 decoder.decode(record.value)
             continue
         row = decoder.decode(record.value)
@@ -114,9 +119,14 @@ def test_records_from_before_a_field_existed_get_its_default() -> None:
 class _Recorder:
     """Stands in for the broker and the registry."""
 
-    def __init__(self, refuse: bool = False) -> None:
+    def __init__(self, refuse: bool = False, ready_after: int = 0) -> None:
         self.calls: list[str] = []
         self._refuse = refuse
+        self._unready = ready_after
+
+    def reachable(self) -> bool:
+        self._unready -= 1
+        return self._unready < 0
 
     def create(self, topic: str) -> bool:
         self.calls.append(topic)
@@ -137,6 +147,20 @@ def test_prepare_registers_the_schema_before_creating_topics() -> None:
     with pytest.raises(requests.HTTPError):
         StreamPreparer(refusing, refusing).prepare(DEMO)
     assert refusing.calls == []
+
+
+def test_prepare_waits_until_kafka_is_ready() -> None:
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    target = _Recorder(ready_after=3)
+    StreamPreparer(target, target, sleep, lambda: now[0]).wait_for_kafka(timeout=60)
+    assert now[0] == 15
+    never = _Recorder(ready_after=10**6)
+    with pytest.raises(KafkaNotReadyError):
+        StreamPreparer(never, never, sleep, lambda: now[0]).wait_for_kafka(timeout=60)
 
 
 def test_kafka_outlives_snapshots_on_streaming_tables() -> None:
@@ -189,3 +213,49 @@ def test_coupled_versions_must_move_together(tmp_path: Path, file: str, old: str
     assert old in text
     path.write_text(text.replace(old, new), encoding="utf-8")
     assert VersionCheck().run(RepoContext(tmp_path))
+
+
+def _encoded() -> bytes:
+    source = SyntheticPurchaseSource(GeneratorSettings(run_id="r"), lambda: NOW)
+    return next(AvroEventSource(source, SCHEMA, 1).records()).value
+
+
+def _registry_answers(monkeypatch: pytest.MonkeyPatch, status: int) -> Decoder:
+    response = requests.Response()
+    response.status_code = status
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+    return Decoder(SchemaRegistry("http://registry").fetch, SCHEMA)
+
+
+def test_registry_outage_is_not_a_bad_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The job must stop and retry, not send valid events to the dead-letter topic."""
+    with pytest.raises(requests.HTTPError):
+        _registry_answers(monkeypatch, 503).decode(_encoded())
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "get", refuse)
+    with pytest.raises(requests.ConnectionError):
+        Decoder(SchemaRegistry("http://registry").fetch, SCHEMA).decode(_encoded())
+
+
+def test_unknown_schema_and_corrupt_body_are_bad_records(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(UndecodableRecordError):
+        _registry_answers(monkeypatch, 404).decode(_encoded())
+    with pytest.raises(UndecodableRecordError):
+        Decoder(lambda _: SCHEMA, SCHEMA).decode(_encoded()[:12])
+
+
+def test_repo_checks_need_no_avro_library() -> None:
+    """`make validate` runs without the dev dependencies and the `streaming` extra."""
+    code = "import sys; sys.modules['fastavro'] = None; import lakehouse.checks"
+    subprocess.run([sys.executable, "-c", code], check=True, env={"PYTHONPATH": str(ROOT / "src")})
+
+
+def test_make_builds_and_loads_the_image_client_pods_use() -> None:
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    loaded = re.search(r"for i in ([^;]+); do kind load", makefile)
+    assert loaded is not None
+    assert f"-t {IMAGE} " in makefile
+    assert IMAGE in {f"open-lakehouse/{name}:dev" for name in loaded[1].split()}

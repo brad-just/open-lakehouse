@@ -30,6 +30,15 @@ class TopicAdmin:
         self._connection = connection
         self._timeout = timeout
 
+    def reachable(self) -> bool:
+        """Whether the broker answers and accepts the credentials (at most 10 seconds)."""
+        try:
+            AdminClient(self._connection.client_config()).list_topics(timeout=10)
+        except KafkaException as error:
+            log.info("Kafka: %s", error)
+            return False
+        return True
+
     def create(self, topic: str, partitions: int = 1) -> bool:
         """Create a topic with the broker's default replication, unless it exists.
 

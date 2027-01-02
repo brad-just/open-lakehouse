@@ -155,10 +155,16 @@ def test_medallion_pipeline_faker_demo(sql):
 def test_maintenance_compacts_and_expires(sql, run_id):
     """The maintenance job finds a table by listing its namespace, compacts it and expires old snapshots."""
     ns = f"smoke_maint_{run_id}"
+    storage = env.profile().storage
     launcher = MaintenanceLauncher(
         env.custom(),
         lambda pod, namespace: env.core().read_namespaced_pod_log(pod, namespace),
-        LauncherSettings(storage_backend=env.profile().storage.backend, memory="512m", timeout_seconds=600),
+        LauncherSettings(
+            storage_backend=storage.backend,
+            region=(storage.model_extra or {}).get("region", "us-east-1"),
+            memory="512m",
+            timeout_seconds=600,
+        ),
         env.REPO,
     )
     table = f"iceberg.{ns}.t"

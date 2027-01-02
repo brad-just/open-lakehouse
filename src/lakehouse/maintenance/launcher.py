@@ -24,6 +24,7 @@ class LauncherSettings(BaseModel):
 
     Attributes:
         storage_backend: The profile's storage backend; selects ``backends/storage/<b>/spark-conf.properties``.
+        region: Object storage region; replaces ``${AWS_REGION}`` in those settings.
         image: Spark image containing the job.
         image_pull_policy: Kubernetes pull policy.
         namespace: Namespace the platform prepares for Spark jobs (secrets and ``spark`` service account).
@@ -35,6 +36,7 @@ class LauncherSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     storage_backend: str = "seaweedfs"
+    region: str = "us-east-1"
     image: str = "open-lakehouse/spark:dev"
     image_pull_policy: str = "IfNotPresent"
     namespace: str = "lakehouse-bench"
@@ -44,7 +46,7 @@ class LauncherSettings(BaseModel):
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Self:
-        """Read ``STORAGE_BACKEND`` and the ``MAINTENANCE_*`` variables.
+        """Read ``STORAGE_BACKEND``, ``STORAGE_REGION`` and the ``MAINTENANCE_*`` variables.
 
         Args:
             environ: Mapping to read; defaults to ``os.environ``.
@@ -55,6 +57,7 @@ class LauncherSettings(BaseModel):
         env = os.environ if environ is None else environ
         names = {
             "storage_backend": "STORAGE_BACKEND",
+            "region": "STORAGE_REGION",
             "image": "MAINTENANCE_IMAGE",
             "image_pull_policy": "MAINTENANCE_IMAGE_PULL_POLICY",
             "executors": "MAINTENANCE_EXECUTORS",
@@ -128,7 +131,9 @@ class MaintenanceLauncher:
         """
         s = self._settings
         properties = self._repo_root / "backends" / "storage" / s.storage_backend / "spark-conf.properties"
-        lines = [line.strip() for line in properties.read_text().splitlines()]
+        # Spark does not expand environment variables in its settings (bench/run.sh does it with envsubst).
+        text = properties.read_text().replace("${AWS_REGION}", s.region)
+        lines = [line.strip() for line in text.splitlines()]
         conf = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
         secrets = {
             "CATALOG_CREDENTIAL": {"name": "lakehouse-catalog", "key": "credential"},
@@ -144,7 +149,7 @@ class MaintenanceLauncher:
             "cores": 1,
             "coreRequest": "100m",
             "memory": s.memory,
-            "env": [{"name": "AWS_REGION", "value": "us-east-1"}],
+            "env": [{"name": "AWS_REGION", "value": s.region}],
             "envSecretKeyRefs": secrets,
         }
         return {

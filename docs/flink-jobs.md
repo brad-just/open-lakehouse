@@ -100,9 +100,9 @@ The sink table is created from the columns `bronze.sql` selects, marked `lakehou
 
 | Symptom | Look at |
 |---|---|
-| Deploy fails on `stream-jobs-prepare` | `kubectl -n streams logs job/stream-jobs-prepare`: the registry refused the schema, or Kafka is not reachable |
+| Deploy fails on `stream-jobs-prepare` | `kubectl -n streams logs job/stream-jobs-prepare`: the registry refused the schema, or Kafka was not reachable within 8 minutes |
 | Job stays `CREATED` | `kubectl -n streams get pods`: a `Pending` TaskManager means not enough CPU or memory. Startup takes 2–3 minutes |
-| Job restarts | `kubectl -n streams logs deploy/<name-with-dashes>` |
+| Job restarts | `kubectl -n streams logs deploy/<name-with-dashes>`. It also restarts while the schema registry is down and it needs a schema it has not read yet |
 | A `FlinkStateSnapshot` will not delete | Its job is gone, and the operator needs it to remove the savepoint. Start the stream again, or set `spec.savepoint.disposeOnDelete: false` on the snapshot, which keeps the files |
 | No rows | Records in the `.dlq` topic mean they were not framed Avro, or their schema id is unknown |
 | `make validate` fails on `streams` | The message names the file and the problem |

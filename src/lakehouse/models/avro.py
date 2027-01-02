@@ -6,6 +6,15 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 type Primitive = Literal["string", "long", "int", "double", "boolean"]
 
+# Avro type -> Flink SQL type of the decoded column.
+_COLUMN_TYPES: dict[str, str] = {
+    "string": "STRING",
+    "long": "BIGINT",
+    "int": "INT",
+    "double": "DOUBLE",
+    "boolean": "BOOLEAN",
+}
+
 # Names starting with `_` are the runner's own columns (Kafka position, ingestion time).
 FieldName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_]*$")]
 RecordName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_.]*$")]
@@ -65,3 +74,18 @@ class AvroSchema(BaseModel):
         if repeated := {name for name in names if names.count(name) > 1}:
             raise ValueError(f"repeated fields: {', '.join(sorted(repeated))}")
         return self
+
+
+def columns(schema: dict[str, Any]) -> list[tuple[str, str]]:
+    """The columns a record schema decodes to.
+
+    Args:
+        schema: An Avro record schema.
+
+    Returns:
+        ``(name, Flink SQL type)`` per field, in order. ``timestamp-millis`` is a ``BIGINT`` of epoch milliseconds.
+
+    Raises:
+        pydantic.ValidationError: If the schema is not a record of types the job can map.
+    """
+    return [(field.name, _COLUMN_TYPES[field.primitive]) for field in AvroSchema.model_validate(schema).fields]

@@ -9,27 +9,14 @@ from typing import Any
 
 import fastavro
 
-from lakehouse.models.avro import AvroSchema
 from lakehouse.streaming.generator import EventSource, Record, RecordKind
+from lakehouse.streaming.registry_client import UnknownSchemaError
 
 _HEADER = struct.Struct(">bI")
-# Avro type -> Flink SQL type of the decoded column.
-_COLUMN_TYPES = {"string": "STRING", "long": "BIGINT", "int": "INT", "double": "DOUBLE", "boolean": "BOOLEAN"}
 
 
-def columns(schema: dict[str, Any]) -> list[tuple[str, str]]:
-    """The columns a record schema decodes to.
-
-    Args:
-        schema: An Avro record schema.
-
-    Returns:
-        ``(name, Flink SQL type)`` per field, in order. ``timestamp-millis`` is a ``BIGINT`` of epoch milliseconds.
-
-    Raises:
-        pydantic.ValidationError: If the schema is not a record of types the job can map.
-    """
-    return [(field.name, _COLUMN_TYPES[field.primitive]) for field in AvroSchema.model_validate(schema).fields]
+class UndecodableRecordError(ValueError):
+    """The record itself is unusable: reading it again can never succeed, so it is a dead letter."""
 
 
 class Decoder:
@@ -59,16 +46,25 @@ class Decoder:
             Field name to value, with timestamps as epoch milliseconds.
 
         Raises:
-            ValueError: If the value is not a framed Avro record.
+            UndecodableRecordError: If the value is not a framed Avro record of a registered schema. Anything else, such
+                as a registry that does not answer, says nothing about the record and is raised as it is.
         """
         if len(value) <= _HEADER.size or value[0] != 0:
-            raise ValueError("not a framed Avro record")
+            raise UndecodableRecordError("not a framed Avro record")
         _, schema_id = _HEADER.unpack_from(value)
         if schema_id not in self._parsed:
-            self._parsed[schema_id] = fastavro.parse_schema(self._fetch(schema_id))
-        record = fastavro.schemaless_reader(io.BytesIO(value[_HEADER.size :]), self._parsed[schema_id], self._reader)
+            try:
+                schema = self._fetch(schema_id)
+            except UnknownSchemaError as error:
+                raise UndecodableRecordError(str(error)) from error
+            self._parsed[schema_id] = fastavro.parse_schema(schema)
+        body = io.BytesIO(value[_HEADER.size :])
+        try:
+            record = fastavro.schemaless_reader(body, self._parsed[schema_id], self._reader)
+        except Exception as error:  # noqa: BLE001 - fastavro raises many types for corrupt bytes, and does no I/O here
+            raise UndecodableRecordError(f"schema {schema_id}: {error}") from error
         if not isinstance(record, dict):
-            raise ValueError("the schema is not a record")
+            raise UndecodableRecordError("the schema is not a record")
         return {
             name: round(item.timestamp() * 1000) if isinstance(item, datetime) else item
             for name, item in record.items()

@@ -23,7 +23,7 @@ make quickstart            # kind cluster + build/load images + deploy everythin
 or step by step:
 ```bash
 make cluster-up KIND_CONFIG=kind/kind-ci.yaml   # single-node kind cluster
-make images load-images                         # Superset, Spark, bench, Airbyte stub images
+make images load-images                         # Superset, Spark, bench, dbt, Flink, Airbyte stub images
 make up PROFILE=local                           # deploys in dependency order (~15-25 min first time)
 make smoke                                      # verifies every enabled component and the flows between them
 ```

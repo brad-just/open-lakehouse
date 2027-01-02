@@ -6,6 +6,13 @@ from typing import Any
 import requests
 from pydantic import BaseModel, Field
 
+# What the registry may answer for an id it does not have or cannot parse. Login and server errors are not among them.
+_UNKNOWN_ID = frozenset({400, 404, 422})
+
+
+class UnknownSchemaError(LookupError):
+    """The registry answered that it has no schema with this id."""
+
 
 class _Registered(BaseModel):
     id: int
@@ -72,8 +79,14 @@ class SchemaRegistry:
 
         Returns:
             The Avro schema.
+
+        Raises:
+            UnknownSchemaError: If there is no such schema.
+            requests.RequestException: If the registry is unreachable or failing.
         """
         response = requests.get(f"{self._url}/schemas/ids/{schema_id}", timeout=self._timeout)
+        if response.status_code in _UNKNOWN_ID:
+            raise UnknownSchemaError(f"the registry has no schema {schema_id} (HTTP {response.status_code})")
         response.raise_for_status()
         schema: dict[str, Any] = json.loads(_Stored.model_validate(response.json()).definition)
         return schema

@@ -88,12 +88,23 @@ class KafkaSink(EventSink):
         self._errors: list[str] = []
 
     def send(self, record: Record) -> None:
-        """Queue the record.
+        """Queue the record, waiting for room while the producer's queue is full.
 
         Args:
             record: What to publish.
+
+        Raises:
+            DeliveryError: If the queue is full and the broker is not taking messages.
         """
-        self._producer.produce(self._topic, value=record.value, key=record.key, on_delivery=self._delivered)
+        while True:
+            try:
+                self._producer.produce(self._topic, value=record.value, key=record.key, on_delivery=self._delivered)
+                break
+            except BufferError:
+                # Ends: the client gives up on undeliverable messages after its own timeout and reports them as errors.
+                if self._errors:
+                    raise DeliveryError(f"queue full, {len(self._errors)} failed: {self._errors[0]}") from None
+                self._producer.poll(0.5)
         self._producer.poll(0)
 
     def close(self) -> None:

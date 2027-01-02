@@ -76,16 +76,17 @@ bench-report: ## Summarise results in bench/results/ as Markdown
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
 
-images: ## Build container images locally (spark, superset, bench, dbt)
+images: ## Build container images locally (spark, superset, bench, dbt, flink)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
 	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
 	docker build -t open-lakehouse/dbt:dev docker/dbt
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
+	docker build -t open-lakehouse/flink:dev -f docker/flink/Dockerfile .
 
 load-images: ## Load locally built images into the kind cluster
-	@for i in spark spark-bench superset bench airbyte-minio-stub dbt; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
+	@for i in spark spark-bench superset bench airbyte-minio-stub dbt flink; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
 
 ui: ## Port-forward all enabled web UIs to localhost (Trino 8080, Superset 8088, Airflow 8081, Airbyte 8001, ...)
 	@scripts/ui.sh

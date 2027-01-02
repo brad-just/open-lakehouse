@@ -82,6 +82,50 @@ def test_kafka_sink_reports_failed_deliveries() -> None:
         sink.close()
 
 
+class FullQueueProducer:
+    """Has room for one message until it is polled with a timeout; optionally every message then fails."""
+
+    def __init__(self, error: str | None = None) -> None:
+        self.sent: list[bytes] = []
+        self._error = error
+        self._queued: list[Callable[..., None]] = []
+
+    def produce(self, topic: str, value: bytes, key: str, on_delivery: Callable[..., None]) -> None:
+        if self._queued:
+            raise BufferError("Local: Queue full")
+        self._queued.append(on_delivery)
+        self.sent.append(value)
+
+    def poll(self, timeout: float) -> int:
+        if timeout:
+            for callback in self._queued:
+                callback(self._error, None)
+            if self._error is None:
+                self._queued.clear()
+        return 0
+
+    def flush(self, timeout: float) -> int:
+        return 0
+
+
+def test_kafka_sink_waits_for_room_in_the_queue() -> None:
+    producer = FullQueueProducer()
+    sink = KafkaSink(producer, "t")
+    records = take(3)
+    for record in records:
+        sink.send(record)
+    sink.close()
+    assert producer.sent == [record.value for record in records]
+
+
+def test_kafka_sink_gives_up_when_a_full_queue_does_not_drain() -> None:
+    sink = KafkaSink(FullQueueProducer("timed out"), "t")
+    first, second = take(2)
+    sink.send(first)
+    with pytest.raises(DeliveryError, match="timed out"):
+        sink.send(second)
+
+
 def test_cli_defaults_to_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
     settings = parse_settings(["--count", "5"])

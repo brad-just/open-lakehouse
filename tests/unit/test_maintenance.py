@@ -136,3 +136,12 @@ def test_zero_executors_runs_in_the_driver() -> None:
     spec = MaintenanceLauncher(FakeApi(""), lambda p, n: "", settings, REPO).manifest("m", ["--mode", "hourly"])["spec"]
     assert spec["arguments"] == ["--mode", "hourly", "--driver-only"] and spec["executor"]["instances"] == 1
     assert parse_args(spec["arguments"]).driver_only
+
+
+def test_s3_settings_get_the_profile_region() -> None:
+    settings = LauncherSettings.from_env({"STORAGE_BACKEND": "s3", "STORAGE_REGION": "eu-west-1"})
+    spec = MaintenanceLauncher(FakeApi(""), lambda p, n: "", settings, REPO).manifest("m", [])["spec"]
+    assert spec["sparkConf"]["spark.sql.catalog.lakehouse.client.region"] == "eu-west-1"
+    assert not [value for value in spec["sparkConf"].values() if "${" in value]
+    for pod in ("driver", "executor"):
+        assert {"name": "AWS_REGION", "value": "eu-west-1"} in spec[pod]["env"]

@@ -7,8 +7,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lakehouse.checks.base import Check, Finding, RepoContext, describe
+from lakehouse.models.avro import columns
 from lakehouse.models.stream import LINEAGE_COLUMNS, MODEL_FILE, StreamSpec
-from lakehouse.streaming.avro import columns
 
 # Table maintenance cleans the warehouse, so job state must never be there.
 _STATE_URL = re.compile(r"^\s*stateUrl:\s*\w+://[^/\s]+/flink$", re.MULTILINE)

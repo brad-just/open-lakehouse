@@ -38,14 +38,24 @@ deploy() { # deploy exactly the streams named on stdin
 }
 
 run_client() { # run `python <args>` once in the job image, show its log and remove the pod
-  local pod="stream-client-$$" phase=""
+  local phase="" deadline=$((SECONDS + ${CLIENT_START_TIMEOUT:-300}))
+  pod="stream-client-$$"   # global: the trap runs outside this function
+  trap 'kubectl -n "${client_ns}" delete pod "${pod}" --ignore-not-found --wait=false >/dev/null || true' EXIT
   uv run --quiet python -m lakehouse.streaming.client_pod "${pod}" "$@" | kubectl apply -f - >/dev/null
   until [[ "${phase}" == Succeeded || "${phase}" == Failed ]]; do
+    # The limit is for starting, not for sending: a long run may take any time.
+    if ((SECONDS >= deadline)); then
+      echo "client pod ${pod} is not running (${phase:-unknown}):" \
+        "$(kubectl -n "${client_ns}" get pod "${pod}" -o jsonpath='{.status.containerStatuses[0].state.waiting.reason} {.status.conditions[?(@.status=="False")].message}' || true)" >&2
+      echo "if the image is missing: make images load-images" >&2
+      return 1
+    fi
     sleep 2
-    phase=$(kubectl -n "${client_ns}" get pod "${pod}" -o jsonpath='{.status.phase}')
+    # One failed request says nothing about the pod.
+    phase=$(kubectl -n "${client_ns}" get pod "${pod}" -o jsonpath='{.status.phase}') || phase=""
+    if [[ "${phase}" == Running ]]; then deadline=$((SECONDS + ${CLIENT_START_TIMEOUT:-300})); fi
   done
   kubectl -n "${client_ns}" logs "${pod}"
-  kubectl -n "${client_ns}" delete pod "${pod}" >/dev/null
   [[ "${phase}" == Succeeded ]]
 }
 
@@ -83,7 +93,9 @@ case "${action}" in
     run_client -m lakehouse.streaming.cli --topic "${topic}" --avro "$@"
     ;;
   down)
-    deployed | { grep -vx "${name}" || true; } | deploy
+    # Not one pipeline: if the lookup failed, deploy would see an empty list and remove every stream.
+    running=$(deployed)
+    printf '%s\n' "${running}" | sed "/^$/d; /^${name}\$/d" | deploy
     echo "removed the job; its topics, Iceberg table and checkpoints are kept"
     ;;
   *) echo "unknown action ${action}" >&2; exit 1 ;;
