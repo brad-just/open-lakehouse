@@ -228,6 +228,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run one stream.")
     parser.add_argument("--stream", type=Path, required=True, help="directory with stream.yaml")
     args = parser.parse_args(argv)
+    logging.basicConfig(format="%(levelname)s %(name)s %(message)s")
+    log.setLevel(logging.INFO)  # only this file: other libraries could log connection settings
     run(args.stream, JobSettings.from_env(), KafkaConnection.from_env())
 
 
