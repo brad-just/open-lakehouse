@@ -41,7 +41,7 @@ spec:
             - {name: CATALOG_NAME, value: {{ .Values.catalog.name | quote }}}
             - {name: ROOT_CLIENT_ID, valueFrom: {secretKeyRef: {name: polaris-root, key: client-id}}}
             - {name: ROOT_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-root, key: client-secret}}}
-{{- range $level := list "admin" "ingest" "read" }}
+{{- range $level := list "admin" "ingest" "stream" "read" }}
             - {name: PRINCIPAL_{{ upper $level }}_CLIENT_ID, valueFrom: {secretKeyRef: {name: polaris-principals, key: {{ $level }}-client-id}}}
             - {name: PRINCIPAL_{{ upper $level }}_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: polaris-principals, key: {{ $level }}-client-secret}}}
 {{- end }}

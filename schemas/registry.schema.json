@@ -74,6 +74,7 @@
               "enum": [
                 "admin",
                 "ingest",
+                "stream",
                 "read"
               ],
               "type": "string"

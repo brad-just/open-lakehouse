@@ -1,11 +1,11 @@
 {{- /* Iceberg catalog (Apache Polaris) contract.
-       Every access level (admin | ingest | read) gets a service principal whose OAuth credentials are generated HERE and
+       Every access level (admin | ingest | stream | read) gets a service principal whose OAuth credentials are generated HERE and
        kept stable across upgrades, then pinned inside Polaris by the polaris-init Job. Consumers declare the level they
        need (`catalog:` in the registry) and receive Secret `lakehouse-catalog` in their own namespace.
        TODO: source these from the cloud secret store on cloud profiles so they survive cluster rebuilds. */}}
 {{- if .Values.catalog.namespace }}
 {{- $ns := .Values.catalog.namespace }}
-{{- $levels := list "admin" "ingest" "read" }}
+{{- $levels := list "admin" "ingest" "stream" "read" }}
 {{- /* Generate each level's secret ONCE: a second include on first install would yield a different random value. */}}
 {{- $secrets := dict }}
 {{- range $levels }}

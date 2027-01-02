@@ -20,7 +20,7 @@ Fulfilled by: `in-cluster` (CloudNativePG, generated passwords, `lookup` keeps t
 - Engines get object-store config from `backends/storage/<b>/<component>.yaml.gotmpl` (Trino/Polaris/Airbyte/Airflow) and `spark-conf.properties` (Spark jobs).
 
 ## Catalog contract (access control)
-Components that talk to the Iceberg catalog declare `catalog: admin|ingest|read` in the registry. The platform chart writes Secret `lakehouse-catalog` into their namespace:
+Components that talk to the Iceberg catalog declare `catalog: admin|ingest|stream|read` in the registry. The platform chart writes Secret `lakehouse-catalog` into their namespace:
 
 | key | meaning |
 |---|---|
@@ -28,7 +28,7 @@ Components that talk to the Iceberg catalog declare `catalog: admin|ingest|read`
 | `access-level`, `scope` | the level and its OAuth scope, `PRINCIPAL_ROLE:lakehouse-<level>` |
 | `client-id`, `client-secret`, `credential` | the level's service principal (`credential` is `id:secret`) |
 
-Levels: **admin** manages all content (Trino, Spark, bench); **ingest** may write only in namespace `bronze` (Airbyte); **read** may list and read everything, never write. Polaris cannot vend credentials for SeaweedFS (no STS), so engines keep their own object-store credentials. The `polaris-init` Job creates everything idempotently (`src/lakehouse/polaris`). To add a level or tighten a privilege edit `grants_for` in `src/lakehouse/polaris/initializer.py`.
+Levels: **admin** manages all content (Trino, Spark, bench); **ingest** may write only in namespace `bronze` (Airbyte); **stream** may create and append to tables in `bronze` and `silver`, but not drop any (Flink jobs); **read** may list and read everything, never write. Polaris cannot vend credentials for SeaweedFS (no STS), so engines keep their own object-store credentials. The `polaris-init` Job creates everything idempotently (`src/lakehouse/polaris`). Grants are per namespace, so `stream` could write to dbt's silver tables: `make validate` allows one writer per table. To add a level or tighten a privilege edit `grants_for` in `src/lakehouse/polaris/initializer.py`.
 
 ## Streaming contract
 Selected by the profile's `streaming.backend` (`none` by default). Namespace `lakehouse-bench` (clients that feed and test streams) and components that declare `uses: [streaming]` read Secret `lakehouse-streaming`:

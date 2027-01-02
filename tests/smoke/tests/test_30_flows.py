@@ -56,8 +56,8 @@ def _schema_exists(sql, name):
 @pytest.mark.component("polaris")
 @pytest.mark.flow
 def test_catalog_access_levels_are_enforced(run_id):
-    """Fine-grained access control: read cannot write, ingest is confined to bronze, admin manages content."""
-    admin, ingest, read = (CatalogSession.open(level) for level in ("admin", "ingest", "read"))
+    """Read cannot write, ingest is confined to bronze, stream to bronze and silver, and admin manages content."""
+    admin, ingest, stream, read = (CatalogSession.open(lvl) for lvl in ("admin", "ingest", "stream", "read"))
     name = f"acl_{run_id}"
     try:
         assert read.request("GET", "/namespaces").status_code == 200
@@ -65,9 +65,14 @@ def test_catalog_access_levels_are_enforced(run_id):
         assert ingest.create_table("bronze", f"t_{run_id}").status_code == 200
         assert ingest.create_table("silver", f"t_{run_id}").status_code == 403
         assert read.create_table("bronze", f"u_{run_id}").status_code == 403
+        for namespace, status in (("bronze", 200), ("silver", 200), ("gold", 403)):
+            assert stream.create_table(namespace, f"s_{run_id}").status_code == status, namespace
+        # It shares silver with dbt, so it must not be able to remove a table.
+        assert stream.request("DELETE", f"/namespaces/silver/tables/s_{run_id}").status_code == 403
         assert admin.request("POST", "/namespaces", {"namespace": [name]}).status_code == 200
     finally:
-        admin.request("DELETE", f"/namespaces/bronze/tables/t_{run_id}?purgeRequested=true")
+        for table in (f"bronze/tables/t_{run_id}", f"bronze/tables/s_{run_id}", f"silver/tables/s_{run_id}"):
+            admin.request("DELETE", f"/namespaces/{table}?purgeRequested=true")
         admin.request("DELETE", f"/namespaces/{name}")
 
 

@@ -2,7 +2,7 @@
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from lakehouse.polaris.client import PolarisClient, PolarisError, PolarisTransport
 from lakehouse.polaris.models import AccessLevel, Grant, InitSettings
@@ -28,17 +28,19 @@ _INGEST = (
     "TABLE_READ_DATA",
     "TABLE_WRITE_DATA",
 )
+# Stream jobs create tables, add columns and append. They share silver with dbt, so they may not drop anything.
+_STREAM = tuple(p for p in _INGEST if p not in ("TABLE_DROP", "NAMESPACE_WRITE_PROPERTIES"))
 
 
-def grants_for(level: AccessLevel, ingest_namespace: str) -> tuple[Grant, ...]:
+def grants_for(level: AccessLevel, writable: Sequence[str] = ()) -> tuple[Grant, ...]:
     """The privileges an access level holds.
 
-    ``admin`` manages all content. ``ingest`` can only work inside one namespace (the raw layer). ``read`` can browse
-    and read everything but change nothing.
+    ``admin`` manages all content. ``ingest`` and ``stream`` can only work inside the ``writable`` namespaces, and
+    ``stream`` cannot drop tables. ``read`` can browse and read everything but change nothing.
 
     Args:
         level: The access level.
-        ingest_namespace: Namespace ``ingest`` is confined to.
+        writable: Namespaces ``ingest`` or ``stream`` is confined to; the other levels ignore it.
 
     Returns:
         The grants for the level's catalog role.
@@ -46,7 +48,9 @@ def grants_for(level: AccessLevel, ingest_namespace: str) -> tuple[Grant, ...]:
     if level is AccessLevel.ADMIN:
         return (Grant(privilege="CATALOG_MANAGE_CONTENT"),)
     if level is AccessLevel.INGEST:
-        return tuple(Grant(privilege=p, namespace=(ingest_namespace,)) for p in _INGEST)
+        return tuple(Grant(privilege=p, namespace=(namespace,)) for namespace in writable for p in _INGEST)
+    if level is AccessLevel.STREAM:
+        return tuple(Grant(privilege=p, namespace=(namespace,)) for namespace in writable for p in _STREAM)
     return tuple(Grant(privilege=p) for p in _READ)
 
 
@@ -106,7 +110,7 @@ class CatalogInitializer:
         catalog = self._settings.catalog_name
         root.create_principal_role(level.principal_role)
         root.create_catalog_role(catalog, level.catalog_role)
-        for grant in grants_for(level, self._settings.ingest_namespace):
+        for grant in grants_for(level, self._settings.writable.get(level, ())):
             root.grant(catalog, level.catalog_role, grant.to_api())
         root.assign_catalog_role(level.principal_role, catalog, level.catalog_role)
         root.create_principal(level.principal)

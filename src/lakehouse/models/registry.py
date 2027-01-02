@@ -62,7 +62,7 @@ class Component(BaseModel):
     uses: list[Literal["storage", "postgres", "streaming"]] = Field(default_factory=list)
     requires: Requires | None = None
     postgres_create_db: bool | None = Field(default=None, alias="postgresCreateDb")
-    catalog: Literal["admin", "ingest", "read"] | None = None
+    catalog: Literal["admin", "ingest", "stream", "read"] | None = None
     timeout: int | None = Field(default=None, ge=60)
 
 
