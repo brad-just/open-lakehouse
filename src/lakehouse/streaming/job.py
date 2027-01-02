@@ -1,4 +1,7 @@
-"""The Flink job behind every stream: Kafka -> the stream's ``bronze.sql`` -> Iceberg, bad records -> dead letters.
+"""The Flink job behind every stream: Kafka -> ``bronze.sql``, ``silver.sql`` -> Iceberg, bad records -> dead letters.
+
+One read of Kafka feeds all of them, in one job with one set of checkpoints. The table commits are separate, so bronze
+and silver can be a moment apart.
 
 Runs only in the Flink image (docker/flink): ``python job.py --stream /opt/streams/<name>``.
 """
@@ -18,12 +21,23 @@ from pyflink.table import DataTypes, StreamTableEnvironment
 from pyflink.table.udf import ScalarFunction, udf
 
 from lakehouse.models.avro import columns
-from lakehouse.models.stream import MODEL_FILE, StreamSpec
+from lakehouse.models.stream import (
+    DEDUPLICATED_VIEW,
+    EVENTS_VIEW,
+    LINEAGE_COLUMNS,
+    MODEL_FILE,
+    SILVER_FILE,
+    Deduplicate,
+    StreamSpec,
+)
+from lakehouse.streaming import operator_ids
 from lakehouse.streaming.avro import Decoder, UndecodableRecordError
 from lakehouse.streaming.connection import KafkaConnection
 from lakehouse.streaming.registry_client import SchemaRegistry
 
 log = logging.getLogger(__name__)
+
+CATALOG = "lh"
 
 
 class JobSettings(BaseModel):
@@ -96,8 +110,45 @@ def _ensure_sink(table_env: StreamTableEnvironment, sink: str, wanted: dict[str,
         table_env.execute_sql(f"ALTER TABLE {sink} ADD ({added})")
 
 
+def _insert(table_env: StreamTableEnvironment, table: str, model: Path) -> str:
+    """Make a table ready for a model's rows.
+
+    Args:
+        table_env: Where the views the model reads are defined.
+        table: ``<namespace>.<table>``. Its namespace is created with the catalog (polaris-init); the job's access level
+            may not create one.
+        model: File with one ``SELECT``. The table takes its columns from it, so a stream needs no DDL.
+
+    Returns:
+        The ``INSERT`` statement.
+    """
+    view = f"{model.stem}_rows"
+    table_env.execute_sql(f"CREATE TEMPORARY VIEW {view} AS {model.read_text(encoding='utf-8').strip().rstrip(';')}")
+    wanted = _described(table_env, view)
+    _ensure_sink(table_env, f"{CATALOG}.{table}", wanted)
+    # By name, because an added column is last in the table wherever the model has it.
+    names = ", ".join(f"`{name}`" for name in wanted)
+    return f"INSERT INTO {CATALOG}.{table} ({names}) SELECT {names} FROM {view}"
+
+
+def _create_deduplicated(table_env: StreamTableEnvironment, rule: Deduplicate, names: str) -> None:
+    """Create the view of events without repeats.
+
+    Flink plans exactly this query as "keep the first row": it remembers only that a key was seen, and never has to
+    correct a row it already wrote, so silver stays append-only. The TTL counts from the first arrival of a key and
+    repeats do not extend it. It is the only state in the query, so the job-wide setting applies to nothing else.
+    """
+    table_env.get_config().set("table.exec.state.ttl", f"{rule.window_minutes} min")
+    key = ", ".join(f"`{name}`" for name in rule.key)
+    table_env.execute_sql(f"""
+        CREATE TEMPORARY VIEW {DEDUPLICATED_VIEW} AS SELECT {names} FROM (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY {key} ORDER BY _arrived ASC) AS _delivery FROM arrivals)
+        WHERE _delivery = 1
+    """)
+
+
 def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) -> None:
-    """Create the sink table if needed and submit the job.
+    """Create the tables if needed and submit the job.
 
     Args:
         stream_dir: The stream's directory.
@@ -107,7 +158,6 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
     spec = StreamSpec.from_file(stream_dir / "stream.yaml")
     schema = json.loads((stream_dir / spec.source.schema_file).read_text(encoding="utf-8"))
     fields = columns(schema)
-    model = (stream_dir / MODEL_FILE).read_text(encoding="utf-8").strip().rstrip(";")
 
     env = StreamExecutionEnvironment.get_execution_environment()
     env.enable_checkpointing(spec.checkpoint_seconds * 1000)
@@ -128,7 +178,7 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
     }
     if settings.S3_ENDPOINT:
         catalog |= {"s3.endpoint": settings.S3_ENDPOINT, "s3.path-style-access": "true"}
-    table_env.execute_sql(f"CREATE CATALOG lh WITH ({_with(catalog)})")
+    table_env.execute_sql(f"CREATE CATALOG {CATALOG} WITH ({_with(catalog)})")
     kafka = _with({"connector": "kafka", "format": "raw", **connection.flink_options()})
     # Offsets are committed to the group at each checkpoint, so a job recreated without its Flink state carries on where
     # it stopped instead of writing the whole topic again. Restarts within a job use the checkpoint itself.
@@ -137,7 +187,8 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
           val BYTES,
           kafka_topic STRING METADATA FROM 'topic' VIRTUAL,
           kafka_partition INT METADATA FROM 'partition' VIRTUAL,
-          kafka_offset BIGINT METADATA FROM 'offset' VIRTUAL)
+          kafka_offset BIGINT METADATA FROM 'offset' VIRTUAL,
+          arrived AS PROCTIME())
         WITH ({kafka}, 'topic'='{spec.source.topic}', 'properties.group.id'='flink-{spec.job_name}',
               'scan.startup.mode'='group-offsets', 'properties.auto.offset.reset'='earliest')
     """)
@@ -147,24 +198,29 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
     table_env.execute_sql("CREATE TEMPORARY VIEW parsed AS SELECT decode_avro(val) AS e, * FROM source")
     selected = ", ".join(f"e.`{name}` AS `{name}`" for name, _ in fields)
     table_env.execute_sql(
-        f"CREATE TEMPORARY VIEW events AS SELECT {selected}, kafka_topic AS _kafka_topic, "
-        "kafka_partition AS _kafka_partition, kafka_offset AS _kafka_offset, CURRENT_TIMESTAMP AS _ingested_at "
-        "FROM parsed WHERE e IS NOT NULL"
+        f"CREATE TEMPORARY VIEW arrivals AS SELECT {selected}, kafka_topic AS _kafka_topic, "
+        "kafka_partition AS _kafka_partition, kafka_offset AS _kafka_offset, CURRENT_TIMESTAMP AS _ingested_at, "
+        "arrived AS _arrived FROM parsed WHERE e IS NOT NULL"
     )
-    table_env.execute_sql(f"CREATE TEMPORARY VIEW sink_rows AS {model}")
+    names = ", ".join(f"`{name}`" for name in (*(name for name, _ in fields), *LINEAGE_COLUMNS))
+    table_env.execute_sql(f"CREATE TEMPORARY VIEW {EVENTS_VIEW} AS SELECT {names} FROM arrivals")
+    deduplicate = spec.silver.deduplicate if spec.silver else None
+    if deduplicate:
+        _create_deduplicated(table_env, deduplicate, names)
 
-    # The sink table takes its columns from the model, so a stream needs no DDL. Its namespace is created with the
-    # catalog (polaris-init); the job's access level may not create one.
-    sink = f"lh.{spec.sink.table}"
-    wanted = _described(table_env, "sink_rows")
-    _ensure_sink(table_env, sink, wanted)
-    # By name, because an added column is last in the table wherever the model has it.
-    names = ", ".join(f"`{name}`" for name in wanted)
     statements = table_env.create_statement_set()
-    statements.add_insert_sql(f"INSERT INTO {sink} ({names}) SELECT {names} FROM sink_rows")
+    statements.add_insert_sql(_insert(table_env, spec.sink.table, stream_dir / MODEL_FILE))
+    if spec.silver:
+        statements.add_insert_sql(_insert(table_env, spec.silver.table, stream_dir / SILVER_FILE))
     statements.add_insert_sql("INSERT INTO dead_letters SELECT val FROM parsed WHERE e IS NULL")
-    statements.execute()
-    log.info("submitted stream %s into %s", spec.name, spec.sink.table)
+    # Planned into the DataStream environment instead of executed directly, because only there can operators get IDs.
+    # PyFlink has no public way to reach them (`_j_stream_execution_environment`): check this when Flink is upgraded.
+    statements.attach_as_datastream()
+    planned = env._j_stream_execution_environment.getTransformations()
+    uids = operator_ids.assign(planned, CATALOG, deduplicate.key if deduplicate else ())
+    log.info("operator IDs: %s", ", ".join(sorted(uids)))
+    env.execute_async(spec.job_name)
+    log.info("submitted stream %s into %s", spec.name, ", ".join(spec.tables))
 
 
 def main(argv: Sequence[str] | None = None) -> None:

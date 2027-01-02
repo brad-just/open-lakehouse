@@ -7,8 +7,8 @@ model-paths: ["models"]
 macro-paths: ["macros"]
 # target/log paths are set via DBT_TARGET_PATH / DBT_LOG_PATH (the repo checkout is read-only for the dbt user)
 
-# Layout: models/<pipeline>/{silver,gold}/*.sql. Every model gets its pipeline name as a tag, which is how Airflow's
-# `pipeline_<name>` DAG selects it (`dbt build --select tag:<name>`), and lands in schema silver or gold.
+# Layout: models/<pipeline or stream>/{silver,gold}/*.sql. Every model gets that name as a tag, which is how Airflow's
+# `pipeline_<name>` or `stream_<name>` DAG selects it (`dbt build --select tag:<name>`), and lands in schema silver or gold.
 models:
   lakehouse:
     +on_table_exists: replace     # CREATE OR REPLACE TABLE for `table` materializations (Iceberg)
@@ -16,4 +16,7 @@ models:
     faker_demo:
       +tags: ["faker_demo"]
       silver: {+schema: silver, +materialized: table}
+      gold: {+schema: gold, +materialized: table}
+    purchases_demo:   # a stream: Flink writes its silver table, so dbt has only gold
+      +tags: ["purchases_demo"]
       gold: {+schema: gold, +materialized: table}

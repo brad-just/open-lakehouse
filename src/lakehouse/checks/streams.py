@@ -7,31 +7,38 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lakehouse.checks.base import Check, Finding, RepoContext, describe
-from lakehouse.models.avro import columns
-from lakehouse.models.stream import LINEAGE_COLUMNS, MODEL_FILE, StreamSpec
+from lakehouse.checks.dbt import DbtProject
+from lakehouse.models.avro import AvroSchema
+from lakehouse.models.stream import LINEAGE_COLUMNS, MODEL_FILE, SILVER_FILE, StreamSpec
 
 # Table maintenance cleans the warehouse, so job state must never be there.
+# Row-level work only: anything else needs state or a design the runner does not provide (docs/streaming.md, S6).
+_NOT_ROW_LEVEL = re.compile(
+    r"\b(JOIN|GROUP\s+BY|ORDER\s+BY|DISTINCT|OVER|UNION|INTERSECT|EXCEPT|HAVING|LIMIT|MATCH_RECOGNIZE)\b", re.IGNORECASE
+)
 _STATE_URL = re.compile(r"^\s*stateUrl:\s*\w+://[^/\s]+/flink$", re.MULTILINE)
 
 
 class StreamCheck(Check):
-    """Streams parse, declare a usable schema (S7), keep their lineage (S9) and nothing else writes their table (S1)."""
+    """Streams parse, declare a usable schema (S7), keep their lineage (S9) and are their tables' only writer (S1)."""
 
     name = "streams"
 
     def run(self, ctx: RepoContext) -> list[Finding]:
         """Validate every stream definition and the profiles that run them."""
         out: list[Finding] = []
-        writers: dict[str, str] = {}
+        dbt = DbtProject(ctx.root)
+        # Catalog grants are per namespace, so this is all that keeps a stream out of dbt's silver tables.
+        writers = {table: f"dbt ({model})" for table, model in dbt.tables().items()}
         contracts: dict[str, tuple[str, object]] = {}  # topic -> the stream that declared its schema, and the schema
-        # Airbyte names its tables bronze.<pipeline>_<stream>. dbt writes only silver and gold, which no stream may.
+        # Airbyte names its tables bronze.<pipeline>_<stream>.
         pipelines = [path.parent.name for path in ctx.pipeline_files()]
         for path in sorted((ctx.root / "streaming").glob("*/stream.yaml")):
             rel = path.relative_to(ctx.root)
             try:
                 spec = StreamSpec.from_file(path)
                 schema = json.loads((path.parent / spec.source.schema_file).read_text(encoding="utf-8"))
-                columns(schema)
+                fields = AvroSchema.model_validate(schema)
             except ValidationError as e:
                 out.append(self.finding(f"{rel}: {describe(e)}"))
                 continue
@@ -39,9 +46,15 @@ class StreamCheck(Check):
                 out.append(self.finding(f"{rel}: {e}"))
                 continue
             out += [self.finding(f"{rel}: {problem}") for problem in _model_problems(path.parent / MODEL_FILE)]
-            if spec.sink.table in writers:
-                out.append(self.finding(f"{rel}: {spec.sink.table} is already written by {writers[spec.sink.table]}"))
-            writers[spec.sink.table] = spec.name
+            out += [self.finding(f"{rel}: {problem}") for problem in _silver_problems(path.parent, spec, fields)]
+            for table in spec.tables:
+                if table in writers:
+                    out.append(self.finding(f"{rel}: {table} is already written by {writers[table]}"))
+                writers[table] = f"stream {spec.name}"
+            if spec.dbt:
+                out += [self.finding(problem) for problem in dbt.problems(spec.name, spec.dbt.select, str(rel))]
+                if spec.name in pipelines:
+                    out.append(self.finding(f"{rel}: pipeline {spec.name} has the same name, so they share dbt models"))
             owner, declared = contracts.setdefault(spec.source.topic, (spec.name, schema))
             if declared != schema:
                 out.append(self.finding(f"{rel}: {owner} declares another schema for topic {spec.source.topic}"))
@@ -76,6 +89,31 @@ def _blank_templates(text: str) -> str:
 def _model_problems(path: Path) -> list[str]:
     if not path.is_file():
         return [f"no {MODEL_FILE} next to it"]
-    sql = re.sub(r"--.*", "", path.read_text(encoding="utf-8"))
+    sql = _code(path)
     missing = [name for name in LINEAGE_COLUMNS if not re.search(rf"\b{name}\b", sql)]
     return [f"{MODEL_FILE} must select {', '.join(missing)}"] if missing else []
+
+
+def _code(path: Path) -> str:
+    """The SQL without comments and string literals."""
+    return re.sub(r"'[^']*'", "''", re.sub(r"--.*", "", path.read_text(encoding="utf-8")))
+
+
+def _silver_problems(directory: Path, spec: StreamSpec, schema: AvroSchema) -> list[str]:
+    path = directory / SILVER_FILE
+    if spec.silver is None:
+        return [f"{SILVER_FILE} is never run: declare silver.table"] if path.exists() else []
+    if not path.is_file():
+        return [f"no {SILVER_FILE} next to it"]
+    out = []
+    sql = _code(path)
+    if found := sorted({re.sub(r"\s+", " ", word).upper() for word in _NOT_ROW_LEVEL.findall(sql)}):
+        out.append(f"{SILVER_FILE} may only do row-level work, not {', '.join(found)}")
+    view = spec.silver.source_view
+    if {name.strip("`").lower() for name in re.findall(r"\bFROM\s+([\w.`]+)", sql, re.IGNORECASE)} != {view}:
+        out.append(f"{SILVER_FILE} must read {view}, and nothing else")
+    required = {field.name for field in schema.fields if not field.optional}
+    # NULL keys would all count as one event.
+    if spec.silver.deduplicate and (bad := [key for key in spec.silver.deduplicate.key if key not in required]):
+        out.append(f"silver.deduplicate.key: {', '.join(bad)} must be a schema field that is never null")
+    return out
