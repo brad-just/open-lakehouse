@@ -24,7 +24,7 @@ Data goes **straight from the source into Iceberg** (Parquet on the object store
 
 dbt runs on **Trino** (`dbt-trino`, `iceberg` catalog). Models default to `table` (rebuilt with `CREATE OR REPLACE TABLE`); change a model to `incremental` with `incremental_strategy: merge` and a `unique_key` when a table gets large. Model and column descriptions in `schema.yml` are written to Iceberg as table and column comments (`persist_docs`), so they show up in Trino and Superset. Tests (`unique`, `not_null`, `relationships`, and the repo's `min_rows`) run in the same `dbt build`, and a failing test fails the DAG. Model names are unique across the whole project (dbt enforces it).
 
-**Streaming sources** are not pipelines in this sense: they have no Airbyte half. They are directories under `streaming/` ([how to create a Flink job](flink-jobs.md)); which layers Flink may write is in [streaming.md](streaming.md). A table has one writer, so a dbt model must never target a table a stream writes.
+**Streaming sources** are not pipelines in this sense: they have no Airbyte half. They are directories under `streaming/` ([how to create a Flink job](flink-jobs.md)). Flink writes their bronze and silver; their gold models live in `dbt/models/<stream>/` and run from the DAG `stream_<name>` (`dags/streams.py`) on the schedule in `stream.yaml`. A table has one writer, so a dbt model must never target a table a stream writes: `make validate` checks it.
 
 ## Two halves, both from code
 

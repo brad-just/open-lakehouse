@@ -16,6 +16,7 @@ from lakehouse.checks.streams import StreamCheck, StreamStateCheck
 from lakehouse.checks.versions import VersionCheck
 from lakehouse.maintenance.spark_job import RETENTION
 from lakehouse.models.avro import columns
+from lakehouse.models.stream import StreamSpec
 from lakehouse.models.yamlio import read_yaml
 from lakehouse.streaming.avro import AvroEventSource, Decoder, UndecodableRecordError
 from lakehouse.streaming.client_pod import IMAGE, client_pod
@@ -28,6 +29,28 @@ ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / "streaming/purchases_demo"
 SCHEMA = json.loads((DEMO / "schema.avsc").read_text(encoding="utf-8"))
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+
+def _streams(root: Path, *names: str) -> list[Path]:
+    """Copies of the demo, and the dbt project it needs. Each but the first writes tables and models of its own."""
+    shutil.copytree(ROOT / "dbt", root / "dbt", ignore=shutil.ignore_patterns("target", "logs"))
+    for name in names:
+        shutil.copytree(DEMO, root / "streaming" / name)
+        spec = root / "streaming" / name / "stream.yaml"
+        if name != DEMO.name:
+            text = spec.read_text(encoding="utf-8").replace("\ndbt:\n  schedule", "\nunused:\n  schedule")
+            spec.write_text(re.sub(r"\nunused:\n.*\n", "\n", text).replace("purchases_demo", name), encoding="utf-8")
+    return [root / "streaming" / name for name in names]
+
+
+def _problems(root: Path) -> list[str]:
+    return [finding.message for finding in StreamCheck().run(RepoContext(root))]
+
+
+def _edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
 
 
 def test_demo_schema_matches_the_synthetic_events() -> None:
@@ -47,34 +70,104 @@ def test_demo_schema_matches_the_synthetic_events() -> None:
     assert {RecordKind.VALID, RecordKind.MALFORMED} <= seen
 
 
-def test_two_streams_cannot_write_one_table(tmp_path: Path) -> None:
-    for name in ("purchases_demo", "copy"):
-        shutil.copytree(DEMO, tmp_path / "streaming" / name)
-    spec = tmp_path / "streaming/copy/stream.yaml"
-    spec.write_text(spec.read_text().replace("name: purchases_demo", "name: copy"))
-    findings = StreamCheck().run(RepoContext(tmp_path))
-    assert len(findings) == 1 and "already written" in findings[0].message
+@pytest.mark.parametrize("table", ["bronze.purchases_demo", "silver.purchases_demo"])
+def test_two_streams_cannot_write_one_table(tmp_path: Path, table: str) -> None:
+    _, copy = _streams(tmp_path, DEMO.name, "copy")
+    assert _problems(tmp_path) == []
+    _edit(copy / "stream.yaml", f"{table.split('.')[0]}.copy", table)
+    assert _problems(tmp_path)[0].endswith(f"{table} is already written by stream copy")
+
+
+@pytest.mark.parametrize(
+    ("file", "sql"),
+    [
+        ("faker_demo/silver/purchases_demo.sql", "select 1 as x"),
+        ("faker_demo/silver/other.sql", "{{ config(alias='purchases_demo') }} select 1 as x"),
+        ("faker_demo/gold/other.sql", "{{ config(\n  schema='silver', alias=\"Purchases_Demo\") }} select 1 as x"),
+        ("unconfigured/purchases_demo.sql", "select 1 as x"),
+        ("faker_demo/gold/purchases_demo.sql", "{{ config(schema='bronze') }} select 1 as x"),
+    ],
+)
+def test_stream_cannot_write_a_dbt_table(tmp_path: Path, file: str, sql: str) -> None:
+    _streams(tmp_path, DEMO.name)
+    model = tmp_path / "dbt/models" / file
+    model.parent.mkdir(exist_ok=True)
+    model.write_text(sql, encoding="utf-8")
+    (problem,) = _problems(tmp_path)
+    assert problem.endswith(f"is already written by dbt (dbt/models/{file})")
+
+
+def test_dbt_table_named_in_a_properties_file_is_found(tmp_path: Path) -> None:
+    _streams(tmp_path, DEMO.name)
+    _edit(
+        tmp_path / "dbt/models/faker_demo/schema.yml",
+        "- name: users\n",
+        "- name: users\n    config: {alias: purchases_demo}\n",
+    )
+    (problem,) = _problems(tmp_path)
+    assert problem.endswith("is already written by dbt (dbt/models/faker_demo/silver/users.sql)")
+
+
+def test_gold_may_share_a_silver_tables_name(tmp_path: Path) -> None:
+    _streams(tmp_path, DEMO.name)
+    (tmp_path / "dbt/models/purchases_demo/gold/purchases_demo.sql").write_text("select 1 as x", encoding="utf-8")
+    assert _problems(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "expected"),
+    [
+        ("silver.sql", "FROM deduplicated", "FROM events", "must read deduplicated"),
+        ("silver.sql", "FROM deduplicated", "FROM deduplicated d JOIN events e ON TRUE", "not JOIN"),
+        ("silver.sql", "FROM deduplicated", "FROM deduplicated d, events e", "must read deduplicated once"),
+        ("silver.sql", "  quantity,", "  COUNT(*) AS quantity,", "not COUNT()"),
+        ("silver.sql", "  quantity,", "  quantity, EXTRACT(HOUR FROM event_time) AS h,", None),
+        ("silver.sql", "WHERE", "-- GROUP BY in a comment is fine\nWHERE 'JOIN' <> '' AND", None),
+        ("silver.sql", "WHERE", "GROUP  BY event_id --", "not GROUP BY"),
+        ("stream.yaml", "key: [event_id]", "key: [nope]", "nope must be a schema field"),
+        ("schema.avsc", '"event_id", "type": "string"', '"event_id", "type": ["null", "string"]', "never null"),
+        ("stream.yaml", "window_minutes: 60", "window_minutes: 0", "window_minutes"),
+        ("stream.yaml", "table: silver.p", "table: gold.p", "silver/table"),
+    ],
+)
+def test_silver_is_row_level_and_deduplicated_safely(
+    tmp_path: Path, file: str, old: str, new: str, expected: str | None
+) -> None:
+    (stream,) = _streams(tmp_path, DEMO.name)
+    _edit(stream / file, old, new)
+    found = _problems(tmp_path)
+    assert found == [] if expected is None else (len(found) == 1 and expected in found[0]), found
+
+
+def test_silver_needs_both_its_table_and_its_sql(tmp_path: Path) -> None:
+    (stream,) = _streams(tmp_path, DEMO.name)
+    (stream / "silver.sql").unlink()
+    assert "no silver.sql" in _problems(tmp_path)[0]
+
+
+def test_bronze_only_stream_is_still_valid(tmp_path: Path) -> None:
+    (stream,) = _streams(tmp_path, DEMO.name)
+    spec = stream / "stream.yaml"
+    text = spec.read_text(encoding="utf-8")
+    spec.write_text(text[: text.index("\nsilver:")], encoding="utf-8")
+    assert "never run" in _problems(tmp_path)[0]
+    (stream / "silver.sql").unlink()
+    assert _problems(tmp_path) == []
+    assert StreamSpec.from_file(spec).tables == ["bronze.purchases_demo"]
 
 
 def test_streams_on_one_topic_share_its_schema(tmp_path: Path) -> None:
-    for name in ("purchases_demo", "copy"):
-        shutil.copytree(DEMO, tmp_path / "streaming" / name)
-    spec = tmp_path / "streaming/copy/stream.yaml"
-    spec.write_text(
-        spec.read_text().replace("name: purchases_demo", "name: copy").replace("table: bronze.p", "table: bronze.q")
-    )
-    schema = tmp_path / "streaming/copy/schema.avsc"
-    schema.write_text(schema.read_text().replace('"quantity"', '"amount"'))
-    findings = StreamCheck().run(RepoContext(tmp_path))
-    assert len(findings) == 1 and "declares another schema" in findings[0].message
+    _, copy = _streams(tmp_path, DEMO.name, "copy")
+    _edit(copy / "schema.avsc", '"quantity"', '"amount"')
+    (problem,) = _problems(tmp_path)
+    assert "declares another schema" in problem
 
 
 def test_bronze_keeps_its_lineage_columns(tmp_path: Path) -> None:
-    shutil.copytree(DEMO, tmp_path / "streaming/purchases_demo")
-    model = tmp_path / "streaming/purchases_demo/bronze.sql"
-    model.write_text(model.read_text().replace("  _kafka_topic,\n", "  -- _kafka_topic\n"))
-    findings = StreamCheck().run(RepoContext(tmp_path))
-    assert len(findings) == 1 and findings[0].message.endswith("must select _kafka_topic")
+    (stream,) = _streams(tmp_path, DEMO.name)
+    _edit(stream / "bronze.sql", "  _kafka_topic,\n", "  -- _kafka_topic\n")
+    (problem,) = _problems(tmp_path)
+    assert problem.endswith("must select _kafka_topic")
 
 
 def test_profile_runs_only_streams_that_exist(tmp_path: Path) -> None:
@@ -185,12 +278,17 @@ def test_connection_authenticates_only_with_credentials() -> None:
 
 
 def test_stream_cannot_write_an_airbyte_table(tmp_path: Path) -> None:
-    shutil.copytree(DEMO, tmp_path / "streaming/purchases_demo")
+    (stream,) = _streams(tmp_path, DEMO.name)
     shutil.copytree(ROOT / "pipelines", tmp_path / "pipelines")
-    spec = tmp_path / "streaming/purchases_demo/stream.yaml"
-    spec.write_text(spec.read_text().replace("bronze.purchases_demo", "bronze.faker_demo_users"))
-    findings = StreamCheck().run(RepoContext(tmp_path))
-    assert len(findings) == 1 and "belongs to pipeline faker_demo" in findings[0].message
+    _edit(stream / "stream.yaml", "bronze.purchases_demo", "bronze.faker_demo_users")
+    (problem,) = _problems(tmp_path)
+    assert "belongs to pipeline faker_demo" in problem
+
+
+def test_stream_with_dbt_models_cannot_share_a_pipelines_name(tmp_path: Path) -> None:
+    _streams(tmp_path, DEMO.name)
+    shutil.copytree(ROOT / "pipelines/faker_demo", tmp_path / "pipelines/purchases_demo")
+    assert any("has the same name" in problem for problem in _problems(tmp_path))
 
 
 @pytest.mark.parametrize(

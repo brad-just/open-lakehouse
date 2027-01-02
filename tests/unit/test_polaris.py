@@ -80,11 +80,23 @@ def test_storage_config_omits_unset_options() -> None:
 
 
 def test_ingest_is_confined_to_one_namespace_and_read_cannot_write() -> None:
-    ingest = grants_for(AccessLevel.INGEST, "bronze")
+    ingest = grants_for(AccessLevel.INGEST, ["bronze"])
     assert ingest and all(g.namespace == ("bronze",) for g in ingest)
-    read = {g.privilege for g in grants_for(AccessLevel.READ, "bronze")}
+    read = {g.privilege for g in grants_for(AccessLevel.READ)}
     assert "TABLE_READ_DATA" in read and not {p for p in read if "WRITE" in p or "CREATE" in p or "DROP" in p}
-    assert [g.privilege for g in grants_for(AccessLevel.ADMIN, "bronze")] == ["CATALOG_MANAGE_CONTENT"]
+    assert [g.privilege for g in grants_for(AccessLevel.ADMIN)] == ["CATALOG_MANAGE_CONTENT"]
+
+
+def test_stream_writes_bronze_and_silver_but_drops_nothing() -> None:
+    fake = FakePolaris()
+    CatalogInitializer(settings(), fake, sleep=lambda _: None).run()
+    granted = [b["grant"] for _, path, b in fake.calls if "/catalog-roles/stream/grants" in path]
+    assert {tuple(g["namespace"]) for g in granted if g["privilege"] == "TABLE_WRITE_DATA"} == {
+        ("bronze",),
+        ("silver",),
+    }
+    assert {g["type"] for g in granted} == {"namespace"}
+    assert not {g["privilege"] for g in granted if "DROP" in g["privilege"]}
 
 
 def test_run_creates_catalog_levels_credentials_and_namespaces() -> None:

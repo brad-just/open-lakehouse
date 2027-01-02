@@ -186,7 +186,7 @@ components:
     requires: {streaming: [strimzi]}
     needs: [flink-operator, kafka, schema-registry, polaris-init, seaweedfs]
     uses: [storage, streaming]
-    catalog: ingest
+    catalog: stream
     timeout: 600
   observability:
     repo: prometheus-community

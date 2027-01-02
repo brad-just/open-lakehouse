@@ -1,6 +1,6 @@
 # Stream processing: design and roadmap
 
-**Status: phases 1 (platform) and 2 (bronze) are built and proven on the `local` profile; every other profile leaves streaming off.** On the 4 CPU / 12 GB VM, `pipeline_faker_demo` passed with the streaming services running, no stream job and Superset at 0 (2026-12-31, 16 minutes). Sections marked _planned_ describe later phases.
+**Status: phases 1 (platform), 2 (bronze) and 3 (silver) are built and proven on the `local` profile; every other profile leaves streaming off.** On the 4 CPU / 12 GB VM, `pipeline_faker_demo` passed with the streaming services running, no stream job and Superset at 0 (2026-12-31, 16 minutes). Sections marked _planned_ describe later phases.
 
 ## Goal and non-goals
 
@@ -46,17 +46,17 @@ These apply to every streaming job. "Check" says how each is enforced; where it 
 
 | ID | Rule | Why | Check |
 |---|---|---|---|
-| S1 | One writer per table. A table is written by Flink **or** dbt **or** Airbyte | Concurrent writers cause commit conflicts and unclear ownership | `make validate` (`StreamCheck`): against other streams and Airbyte pipelines; dbt cannot write bronze |
+| S1 | One writer per table. A table is written by Flink **or** dbt **or** Airbyte | Concurrent writers cause commit conflicts and unclear ownership | `make validate` (`StreamCheck`): bronze and silver, against other streams, Airbyte pipelines and dbt models |
 | S2 | Writes are append-only. Upsert / equality deletes need their own design review | Equality deletes add read cost and maintenance | the stream spec has no upsert option and refuses unknown keys |
 | S3 | Checkpoint interval 5–30 seconds (start at 10). It is the Iceberg commit interval | It sets the latency floor; shorter means more small files, snapshots and catalog commits | `make validate`: bounds in the spec model |
 | S4 | Checkpoints, savepoints and HA metadata live outside `warehouse/`, under `flink/<job>/` | Table maintenance must never delete job state | the chart generates the path; `make validate` (`StreamStateCheck`) and the chart's value schema check its root |
-| S5 | Stateful jobs use `upgradeMode: last-state` with Kubernetes HA and periodic savepoints | Upgrades and restarts keep offsets and state | fixed in `charts/stream-jobs` |
-| S6 | Every stateful operator has a state TTL and a stable `uid` / table alias | Unbounded state grows forever; unstable IDs break restore | review; SQL plan stability must be tested per upgrade |
+| S5 | Stateful jobs use `upgradeMode: savepoint` with Kubernetes HA and periodic savepoints | Upgrades and restarts keep offsets and state. `last-state` refuses a job whose SQL changed, even if only a stateless step did (phase 3) | fixed in `charts/stream-jobs` |
+| S6 | Every stateful operator has a state TTL and a stable `uid` / table alias | Unbounded state grows forever; unstable IDs break restore | The runner names every operator that keeps state (`operator_ids.py`) and refuses to start with one it does not know; the spec sets the de-duplication window, 1 hour by default. Test restores after every version upgrade |
 | S7 | Schemas are declared in git and registered. No automatic evolution | Producers must not silently change tables | `make validate`: `AvroSchema` model, one schema per topic. Deploy: the registry refuses incompatible schemas, which stops it |
 | S8 | Unparseable records go to a dead-letter topic `<topic>.dlq`; they never fail the job or vanish | Replayable errors | smoke test sends bad records |
 | S9 | Bronze keeps `_kafka_topic`, `_kafka_partition`, `_kafka_offset`, `_ingested_at` | Traceability and de-duplication downstream | the runner provides them; `make validate` requires `bronze.sql` to select them |
 | S10 | Iceberg snapshot retention exceeds the longest job outage recovered automatically (start at 24 hours); Kafka retention is longer (start at 7 days) | Recovery replays from Kafka, and the sink reads its last committed checkpoint from snapshot metadata. Longer retention bloats metadata at 10-second commits | unit test compares the two settings (`charts/kafka` `retentionHours`, maintenance `RETENTION`) |
-| S11 | Each job uses the lowest catalog access level that works, and Kafka credentials of its own | Least privilege | `charts/kafka`: one user per job, limited to its topics and group; catalog level `ingest` |
+| S11 | Each job uses the lowest catalog access level that works, and Kafka credentials of its own | Least privilege | `charts/kafka`: one user per job, limited to its topics and group; catalog level `stream` (writes `bronze` and `silver`, drops nothing) |
 | S12 | Flink, the Kafka connector and the operator are upgraded as one set. Iceberg is one release across Flink, Spark, Trino and Polaris | They are tightly version-coupled | `make validate` (`VersionCheck`): Flink and Spark images, PyFlink, job chart, operator repository. Trino and Polaris: review |
 
 **Silver in Flink (pattern B)** is limited to row-level work: parsing, casting, filtering, masking, de-duplication on a key within the state TTL, and enrichment from small reference tables. Duplicates that arrive later than the TTL get through, so gold models must not assume silver keys are unique forever. Multi-way joins, slowly changing history and backfills stay in dbt.
@@ -119,12 +119,6 @@ streaming:
 - Known gaps: the broker listener has SCRAM authentication but no TLS; the registry has no authentication, so any client in the cluster could register a schema.
 - Requests on `local`: about 1.9 GiB. **On the 12 GB VM a running stream leaves no room for the hourly maintenance job** (its executor stayed `Pending` at 93% of memory requested), nor for Airbyte.
 
-_Planned:_
-
-| Area | Change |
-|---|---|
-| Catalog access | Jobs have `ingest` (bronze only). Phase 3 needs a new level that writes `bronze` and `silver`: `grants_for`, `AccessLevel`, the registry model and `charts/lakehouse-core` |
-
 Catalog grants are per namespace, so a `silver` writer could technically touch dbt's silver tables. S1 is what protects them.
 
 PyFlink 2.3 documents Python 3.9–3.12 and this repo requires 3.12 or newer, so **3.12** is the interpreter. The repo cannot move to 3.13 for this package until PyFlink supports it.
@@ -186,7 +180,7 @@ Possible next steps:
 
 | Finding | Option | Phase |
 |---|---|---|
-| Slow recovery (p95 208–417 s in phase 2) | Measure where the time goes, then a standby TaskManager, task-local recovery or faster operator restarts | 4 |
+| Slow recovery (p95 208–417 s in phase 2, 119–249 s in phase 3) | Measure where the time goes, then a standby TaskManager, task-local recovery or faster operator restarts | 4 |
 | Slow startup, tight CPU | Size requests per profile; check the job fits the `ci` profile | 1 |
 | At-least-once dead letters | Documented here; use a transactional sink only if one needs it | 2 |
 | Credentials in logs | Done: both settings are in the job chart | 2 |
@@ -226,6 +220,29 @@ On `local`, with Airbyte, Airflow and Superset at 0, 100 events/s, 10 s checkpoi
 
 Not tested: a node loss (there is one node), more than one job at once, `ci` with streaming on, any cloud profile.
 
+## Phase 3 results (2027-01-01)
+
+On `local`, with Airbyte, Airflow and Superset at 0 and 10 s checkpoints. The demo job writes bronze, silver and dead letters from one read of Kafka:
+
+| Exit criterion or rule | Result |
+|---|---|
+| One read of Kafka | Passed: the running job has one Kafka source |
+| Silver has one row per event, bronze has every delivery | Passed |
+| Freshness, event to commit (p95) | **11.2 s to silver, 11.6 s to bronze** (phase 2: 21 s to bronze) |
+| Upgrade from a savepoint keeps the de-duplication state | Passed: a repeat sent after the upgrade did not reach silver |
+| Killing the TaskManager or the JobManager | Passed: nothing lost or repeated in bronze or silver. Events around the failure were late by p95 119 s and 249 s (phase 2: 208 s and 417 s, same measure) |
+| Changing `silver.sql` on a running job (a filter and a column) | Passed: it restored its checkpoint, 1,000 repeated events stayed out of silver, and new rows have the column. No event arrived during that switch |
+| Adding silver to a running bronze-only job with fixed operator IDs | Passed with events arriving: 17,818 of 17,818 deliveries in bronze once, and silver has every event from the switch on. **It first failed:** the chart's `last-state` upgrade also wanted a stateless step back that adding silver had renumbered. Upgrades now go through a savepoint (S5) |
+| Upgrading a **phase 2** job in place | **Refused by Flink**, as it should be: phase 2 jobs have no fixed operator IDs, so their state does not fit. Going back to the old version lost and repeated nothing |
+| Handing over such a job without its state | Passed, three times, with events arriving: every delivery in bronze once (8,903, 23,742 and 23,742). Steps: [flink-jobs.md](flink-jobs.md#when-the-old-state-does-not-fit) |
+| Access level `stream` (S11) | Passed: writes `bronze` and `silver`, refused in `gold`, cannot drop a table |
+| Hourly maintenance covers silver | Passed, from its schedule: 61 files became 1, all 65,228 rows kept. No stream was running |
+| dbt gold on a schedule | Passed: Airflow ran it at 05:45 UTC by itself in about a minute. All 65,228 events counted once; purchases, units and revenue equal silver |
+
+Single measurements on a small VM: compare them with phase 2 as an indication, not a benchmark. A job that fails while starting needs a [restore by hand](flink-jobs.md#when-the-old-state-does-not-fit); the operator does not go back by itself.
+
+Not tested: a node loss, more than one job at once, a key set larger than an hour of demo events, `ci` with streaming on, any cloud profile.
+
 ## Roadmap
 
 Each phase is one or more pull requests that keep `make validate` green. A phase is done only when its exit criteria are shown, not assumed.
@@ -237,7 +254,7 @@ Each phase is one or more pull requests that keep `make validate` green. A phase
 | 0. Spike (done 2026-12-29) | Version set, image, footprint | A PyFlink job writes a Polaris table on kind that Trino and Spark read, and Spark compacts it while the job writes; measured memory and produce-to-query latency recorded here; Kafka connector confirmed; a bad Avro record reaches a dead-letter topic |
 | 1. Platform (done 2026-12-30) | `strimzi`, `kafka`, `schema-registry`, `flink-operator`, `streaming` profile key and contract | `make up` with streaming enabled; smoke test registers a schema, produces and consumes a message; other profiles render unchanged |
 | 2. Bronze (pattern A) (done 2026-12-31) | Stream spec and schema, runner, job chart, one demo stream fed by `lakehouse-events`, [maintenance](maintenance.md) running, checks S1–S4, S7, S12 | Smoke test: produce → row in `iceberg.bronze` visible in Trino within 30 seconds (p95); killing the TaskManager loses and duplicates nothing; bad record lands in the DLQ |
-| 3. Silver (pattern B) | New catalog level, silver SQL for the demo stream, dbt gold on top | One writer per table verified; upgrade from a savepoint succeeds |
+| 3. Silver (pattern B) (done 2027-01-01) | New catalog level, silver SQL for the demo stream, dbt gold on top | One writer per table verified; upgrade from a savepoint succeeds |
 | 4. Cloud and operations | Kafka backends for managed services (MSK, Event Hubs Kafka API: both unverified), S3/ADLS checkpoints, metrics and alerts on checkpoint failures and consumer lag | Deployed to a real account, not only rendered |
 | Later | CDC with Debezium, upsert tables, selective streaming gold | Separate design notes |
 

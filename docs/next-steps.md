@@ -1,22 +1,14 @@
 # Next steps: testing and debugging
 
-_Updated 2026-12-31._
+_Updated 2027-01-01._
 
 ## Start here
-Table maintenance and streaming phases 1 and 2 are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). In order:
+Streaming phases 1 to 3 and table maintenance are built and proven on `local` ([phase 3 results](streaming.md#phase-3-results-2027-01-01)). `pipeline_faker_demo` passed again on 2027-01-01 in 8 min 43 s, with Superset at 0. In order:
 
-1. **Merge the PR, then point Airflow back at `main`** with `make up COMPONENT=airflow`. Until then the local release follows the feature branch, because `main` has no maintenance DAGs. Running `make up` *before* the merge removes them; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
-2. **Delete the empty namespaces** `flink-spike-operator`, `minio` and `nessie` (a person must do this).
-3. **Rerun `pipeline_faker_demo`** (`make run-pipeline NAME=faker_demo`, Superset at 0). Its last scheduled run (2027-01-01 00:00 UTC) failed while the VM was overloaded; it has not run since PostgreSQL got its reservation.
-4. **[Phase 3](streaming.md#roadmap), silver**, on a new branch from `main` once the PR is merged:
-   1. **Catalog level** that writes `bronze` and `silver`: `AccessLevel` and `grants_for` (`src/lakehouse/polaris`), the registry model, the level lists in `charts/lakehouse-core/templates/catalog.yaml` and `charts/polaris-init/templates/job.yaml`, then `catalog:` of `stream-jobs`, and `docs/contracts.md`.
-   2. **Stream spec**: an optional silver table and a `silver.sql` next to `bronze.sql`; extend the S1 check to silver tables and dbt models.
-   3. **Runner**: write bronze and silver from one read of Kafka in the same statement set. Silver is row-level only.
-   4. **De-duplicate** the demo's silver on `event_id`. This is the first stateful operator, so it needs a state TTL and stable operator IDs (S6). Adding silver to a job that already has state must be tested.
-   5. **dbt gold** on top of the demo's silver.
-   6. **Exit tests**: one writer per table verified; an upgrade from a savepoint keeps the de-duplication state (phase 2 proved only the last-checkpoint path).
-   - To decide first: the de-duplication window (how long a repeated event is still caught), and which gold table the demo should show.
-5. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. State from de-duplication may make it slower; measure again in phase 3.
+1. **[Phase 4](streaming.md#roadmap), cloud and operations.** Needs a real cloud account for most of it. What can start on `local`: metrics and alerts on failed checkpoints and consumer lag.
+2. **Slow recovery**: events around a lost pod are still 2 to 4 minutes late on this VM ([phase 3 results](streaming.md#phase-3-results-2027-01-01)). Measure where the time goes first.
+3. **A failed upgrade needs a person**: the Flink operator does not go back to the old version by itself ([steps](flink-jobs.md#when-the-old-state-does-not-fit)). Its rollback feature is experimental and untested here.
+4. **Upgrade savepoints**: every upgrade now leaves one in `flink/<name>/savepoints`. Check whether the limit of 10 covers them or they need cleaning up.
 
 **Starting up again:** `colima start lakehouse`, then `DOCKER_CONTEXT=colima-lakehouse docker start lakehouse-control-plane` (the node was stopped by hand), then wait for a load below 15 before anything else. The replica counts were left at Airbyte, Airflow, Trino and streaming 1, Superset 0. Airflow runs the schedules it missed, so consider scaling Airbyte to 0 until those finish. No stream is deployed: `make stream-up NAME=purchases_demo`. Do not run `make validate` while the whole platform is up; it overloads the VM.
 
@@ -27,7 +19,7 @@ With every service at 1 replica and no job running, about 740 MB is free, so kee
 | Area | State |
 |---|---|
 | `local` profile on kind | Polaris catalog deployed. Smoke tests pass in groups; `pipeline_faker_demo` passes; all 8 benchmark runs complete with no failed queries |
-| Catalog data | Recreated, not migrated. The old `nessie_db`, its role, orphaned warehouse files and stale images were removed; an empty `nessie` namespace remains |
+| Catalog data | Recreated, not migrated. The old `nessie_db`, its role, orphaned warehouse files and stale images were removed; the empty namespaces are gone |
 | CI | `validate`, `secrets-scan`, `hadolint` and the `e2e` kind job pass on PR #4 |
 | Azure / AWS profiles and Terraform | Render and `terraform validate` only. Never applied |
 | Branch protection on `main` | On: PR required, checks `validate`, `secrets-scan`, `hadolint` |
@@ -46,13 +38,13 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 0. **Polaris follow-ups**: push the `polaris-init` image to a registry and override `image` for cloud profiles (they cannot deploy without it); verify the S3/ADLS catalog storage settings; re-run the benchmarks with the same components scaled down on both catalogs if a like-for-like comparison is wanted.
 1. **Cloud profiles**: `terraform plan`/apply in a scratch Azure and AWS account, then deploy. Expect chart-key fixes (ADLS auth in Trino/Polaris/Spark, Airbyte on Azure/S3 storage types, Airflow remote logging). Cloud smoke checks (ExternalSecrets, workload identity) are not written yet.
 2. **Smoke suite**: add an in-cluster Job mode (`SMOKE_MODE=incluster` is wired in `env.py` but there is no image or Job manifest), a Spark headroom skip like the Airbyte one, and observability checks once that component is enabled somewhere.
-3. **Airflow DAG delivery**: replace the per-file ConfigMap mounts with git-sync.
+3. **Airflow DAG delivery**: done, git-sync from the branch in the profile's `dags`.
 4. **Polaris**: wire an external IdP (OIDC) for catalog authentication, and review snapshot/GC behaviour before relying on time travel (`expire_snapshots` from Spark deletes files on `local`; cloud storage untested).
 5. **Airbyte sizing**: a `faker_demo` sync reserved 768 MiB on 2026-12-31, not the ~4 GiB noted earlier. Confirm with a real source.
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
 8. **Reliability on a real cluster**: 3 Kafka brokers, 2 Polaris replicas, spread rules, multi-zone Postgres in Terraform, and `schema_registry_db` in the Terraform database lists. None is set yet.
-9. **Stream processing**: phases 1 and 2 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication.
+9. **Stream processing**: phases 1 to 3 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication.
 10. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: orphan deletion, alerts.
 
 ## Debugging cheat-sheet

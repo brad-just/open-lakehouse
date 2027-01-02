@@ -7,7 +7,7 @@ A Kubernetes-native, cloud-portable open lakehouse for batch and streaming data,
 
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset, Kafka, schema registry, Flink operator) is deployed and verified end to end on kind: Airbyte sync, a demo stream from Kafka to Iceberg, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset, Kafka, schema registry, Flink operator) is deployed and verified end to end on kind: Airbyte sync, a demo stream from Kafka to Iceberg bronze and silver, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Prerequisites
 | Tool | Why | Notes |
@@ -52,7 +52,7 @@ make status                         # releases + any unhealthy pods
 - **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Polaris catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
 
 ## Stream processing
-Set `streaming.backend: strimzi` in a profile to add Kafka, a schema registry and the Flink operator (on in `local`, off elsewhere). Design, rules and roadmap: [docs/streaming.md](docs/streaming.md). Demo job and how to write your own: [docs/flink-jobs.md](docs/flink-jobs.md).
+Set `streaming.backend: strimzi` in a profile to add Kafka, a schema registry and the Flink operator (on in `local`, off elsewhere). Design, rules and roadmap: [docs/streaming.md](docs/streaming.md). One Flink job per directory in `streaming/` reads a topic once and writes `bronze` (as delivered) and, optionally, `silver` (cleaned, de-duplicated); dbt builds `gold` on top on a schedule. Demo job and how to write your own: [docs/flink-jobs.md](docs/flink-jobs.md).
 
 `make events ARGS='--count 5 --rate 0'` prints synthetic purchase events for testing (add `--bootstrap-servers` for Kafka). Airflow DAGs compact and expire every Iceberg table ([docs/maintenance.md](docs/maintenance.md)).
 

@@ -1,0 +1,13 @@
+version: 2
+sources:
+  - name: purchases_demo_silver
+    description: >-
+      Clean purchases, appended by the Flink job of streaming/purchases_demo, never by dbt. An event that is repeated
+      within an hour is dropped there; a later repeat gets through, so event_id is not unique forever.
+    database: iceberg
+    schema: silver
+    config: {tags: [purchases_demo]}   # or `dbt build --select tag:purchases_demo` skips the tests below
+    tables:
+      - name: purchases_demo
+        columns:
+          - {name: event_id, data_tests: [not_null]}

@@ -8,6 +8,9 @@ jobs:
     files:
       stream.yaml: {{ $spec | toJson }}
       bronze.sql: {{ readFile (printf "%s/bronze.sql" $dir) | toJson }}
+{{- if hasKey (fromYaml $spec) "silver" }}
+      silver.sql: {{ readFile (printf "%s/silver.sql" $dir) | toJson }}
+{{- end }}
       {{ $schema }}: {{ readFile (printf "%s/%s" $dir $schema) | toJson }}
 {{- else }} {}
 {{- end }}

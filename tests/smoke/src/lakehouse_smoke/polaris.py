@@ -1,4 +1,4 @@
-"""Talk to the Polaris REST catalog as one of the platform's access levels (admin, ingest, read)."""
+"""Talk to the Polaris REST catalog as one of the platform's access levels (admin, ingest, stream, read)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class CatalogSession:
         """Authenticate as an access level, using the credentials the platform chart generated.
 
         Args:
-            level: ``admin``, ``ingest`` or ``read``.
+            level: ``admin``, ``ingest``, ``stream`` or ``read``.
 
         Returns:
             A session for that level.

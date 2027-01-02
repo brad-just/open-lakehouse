@@ -1,7 +1,8 @@
-# Demo stream: synthetic purchases (`make stream-send NAME=purchases_demo`) -> Kafka -> Flink -> iceberg.bronze.
+# Demo stream: synthetic purchases (`make stream-send NAME=purchases_demo`) -> Kafka -> Flink -> iceberg.bronze and
+# iceberg.silver; dbt builds iceberg.gold.purchases_demo_hourly from silver.
 # Format: schemas/stream.schema.json. How to add your own: docs/flink-jobs.md.
 name: purchases_demo
-description: Synthetic purchases landed in bronze; demonstrates the streaming flow end to end.
+description: Synthetic purchases in bronze, silver and gold; demonstrates the streaming flow end to end.
 
 source:
   topic: events.purchases      # undecodable records go to <topic>.dlq
@@ -9,5 +10,14 @@ source:
 
 sink:
   table: bronze.purchases_demo # created on first start from the columns bronze.sql selects
+
+silver:
+  table: silver.purchases_demo # created on first start from the columns silver.sql selects
+  deduplicate:
+    key: [event_id]            # a repeated event reaches bronze but not silver ...
+    window_minutes: 60         # ... unless it comes this long after the first one
+
+dbt:
+  schedule: "45 * * * *"       # Airflow DAG stream_purchases_demo builds dbt/models/purchases_demo
 
 checkpoint_seconds: 10         # new rows become visible once per checkpoint

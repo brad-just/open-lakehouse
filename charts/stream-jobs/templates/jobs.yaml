@@ -79,6 +79,8 @@ spec:
     entryClass: org.apache.flink.client.python.PythonDriver
     args: [-py, /opt/job/lakehouse/streaming/job.py, -pyfs, /opt/job, --stream, /opt/streams/{{ $stream }}]
     parallelism: 1
-    upgradeMode: last-state
+    # Not last-state: that restore refuses a job whose SQL changed, because it also wants every stateless operator back.
+    # If the job is too unhealthy for a savepoint, the operator falls back to the last checkpoint.
+    upgradeMode: savepoint
     state: running
 {{- end }}

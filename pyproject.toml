@@ -86,7 +86,7 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # Airflow's decorators are untyped here because Airflow is only installed in its own image.
-module = ["dags.*", "pipelines", "lakehouse_smoke"]
+module = ["dags.*", "pipelines", "streams", "lakehouse.airflow_dags", "lakehouse_smoke"]
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]

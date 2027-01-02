@@ -1,0 +1,32 @@
+version: 2
+models:
+  - name: purchases_demo_hourly
+    description: Gold mart. Purchases, units and revenue per product and hour of purchase (UTC), each event counted once.
+    columns:
+      - {name: product_id, data_tests: [not_null]}
+      - {name: hour_start, data_tests: [not_null]}
+    data_tests:
+      - min_rows: {arguments: {n: 1}}
+      - unique_together: {arguments: {columns: [product_id, hour_start]}}
+
+unit_tests:
+  - name: repeated_event_counts_once
+    description: A repeat that outlived the de-duplication window in Flink must not add revenue.
+    model: purchases_demo_hourly
+    given:
+      - input: source('purchases_demo_silver', 'purchases_demo')
+        format: sql
+        rows: |
+          select * from (values
+            ('a', bigint '1', timestamp '2026-01-01 10:59:59 UTC', bigint '2', decimal '5.00', 0, bigint '1'),
+            ('a', bigint '1', timestamp '2026-01-01 10:59:59 UTC', bigint '2', decimal '5.00', 0, bigint '9'),
+            ('b', bigint '1', timestamp '2026-01-01 10:00:00 UTC', bigint '1', decimal '2.50', 0, bigint '2'),
+            ('c', bigint '1', timestamp '2026-01-01 11:00:00 UTC', bigint '1', decimal '1.00', 0, bigint '3')
+          ) as t (event_id, product_id, event_time, quantity, amount, _kafka_partition, _kafka_offset)
+    expect:
+      format: sql
+      rows: |
+        select * from (values
+          (bigint '1', timestamp '2026-01-01 10:00:00 UTC', bigint '2', bigint '3', decimal '7.50'),
+          (bigint '1', timestamp '2026-01-01 11:00:00 UTC', bigint '1', bigint '1', decimal '1.00')
+        ) as t (product_id, hour_start, purchases, units, revenue)

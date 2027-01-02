@@ -50,6 +50,11 @@ class AvroField(BaseModel):
     doc: str | None = None
 
     @property
+    def optional(self) -> bool:
+        """Whether the value may be null."""
+        return isinstance(self.type, tuple)
+
+    @property
     def primitive(self) -> Primitive:
         """The Avro primitive behind the field, without the optional and timestamp wrappers."""
         kind = self.type[1] if isinstance(self.type, tuple) else self.type

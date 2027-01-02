@@ -13,6 +13,7 @@ class AccessLevel(StrEnum):
 
     ADMIN = "admin"
     INGEST = "ingest"
+    STREAM = "stream"
     READ = "read"
 
     @property
@@ -130,7 +131,7 @@ class InitSettings(BaseModel):
         url: Polaris base URL (no path).
         catalog_name: Catalog to create.
         namespaces: Iceberg namespaces to pre-create (the medallion layers).
-        ingest_namespace: Namespace the ``ingest`` level may write to.
+        writable: Namespaces each confined level may write to.
         root: Credentials of the bootstrapped root principal.
         principals: Credentials to give each access level's service principal.
         storage: Where table data lives.
@@ -142,7 +143,10 @@ class InitSettings(BaseModel):
     url: str = "http://polaris.polaris.svc.cluster.local:8181"
     catalog_name: str = "lakehouse"
     namespaces: tuple[str, ...] = ("bronze", "silver", "gold")
-    ingest_namespace: str = "bronze"
+    writable: dict[AccessLevel, tuple[str, ...]] = {
+        AccessLevel.INGEST: ("bronze",),
+        AccessLevel.STREAM: ("bronze", "silver"),
+    }
     root: PrincipalCredentials
     principals: dict[AccessLevel, PrincipalCredentials] = Field(default_factory=dict)
     storage: StorageSpec

@@ -2,7 +2,7 @@
 
 A Kubernetes-native open lakehouse for batch and streaming data, in Iceberg tables (Apache Polaris catalog) on object storage.
 - **Batch**: Airbyte → bronze, dbt on Trino → silver and gold, orchestrated by Airflow.
-- **Streaming**: Kafka (with a schema registry) → Flink → bronze, within seconds. A profile turns it on; today only `local` does.
+- **Streaming**: Kafka (with a schema registry) → Flink → bronze and row-level silver, within seconds; dbt → gold on a schedule. A profile turns it on; today only `local` does.
 - **Shared**: Trino and Superset for queries, Spark (operator) for jobs and table maintenance.
 
 Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
@@ -45,7 +45,8 @@ Every Iceberg table is covered, found by listing the catalog. A table opts out o
 ## Streaming (read `docs/streaming.md` before any Kafka or Flink work)
 A job is a directory under `streaming/` (`docs/flink-jobs.md`). Kafka, registry and Flink operator deploy only with `streaming.backend: strimzi`; `charts/stream-jobs` runs the streams in the profile's `streaming.jobs`. `make stream-up` starts one on kind.
 Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Build in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
-- One writer per table (S1). Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
+- One writer per table (S1), checked by `make validate`. Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
+- Every stateful operator has a state TTL and a fixed ID (S6). Never set `allowNonRestoredState` to get past a failed restore: follow [the handover](docs/flink-jobs.md#when-the-old-state-does-not-fit).
 - Append-only, with a declared schema and a dead-letter topic (S2, S7, S8).
 - Flink, Iceberg runtime, Kafka connector and operator versions move together (S12). Verify compatibility; do not guess.
 - Compaction and snapshot expiry ship with the first streaming job; expiry never outruns the longest tolerated outage (S10).
