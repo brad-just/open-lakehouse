@@ -1,6 +1,9 @@
 """Create or inspect Kafka topics: ``python -m lakehouse.streaming.topics create|count <topic>...``.
 
-``committed --group flink-<job> <topic>`` prints where a job recreated without its state would start reading.
+``committed --group flink-<job> <topic>`` prints where a job recreated without its state would start reading, and
+``commit --group flink-<job> --offset <partition>=<next offset> <topic>`` moves it. Flink commits its offsets a
+checkpoint behind, even when it stops with a savepoint, so a handover sets them from what the table holds
+(docs/flink-jobs.md).
 
 The broker does not create topics on first use, so whoever deploys a stream creates them here.
 """
@@ -8,7 +11,7 @@ The broker does not create topics on first use, so whoever deploys a stream crea
 import argparse
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, TopicPartition
 from confluent_kafka.admin import AdminClient
@@ -97,6 +100,27 @@ class TopicAdmin:
         finally:
             consumer.close()
 
+    def commit(self, topic: str, group: str, offsets: Mapping[int, int]) -> None:
+        """Set the next offset a consumer group reads. The group's job must be stopped.
+
+        Args:
+            topic: Topic name.
+            group: Consumer group.
+            offsets: Next offset for every partition of the topic.
+
+        Raises:
+            ValueError: If a partition is missing or does not exist.
+            KafkaException: If the broker refuses, e.g. because the group is in use.
+        """
+        consumer = Consumer({**self._connection.client_config(), "group.id": group})
+        try:
+            if (existing := {p.partition for p in self._partitions(consumer, topic)}) != set(offsets):
+                raise ValueError(f"{topic} has partitions {sorted(existing)}: give an offset for each")
+            wanted = [TopicPartition(topic, partition, offset) for partition, offset in offsets.items()]
+            consumer.commit(offsets=wanted, asynchronous=False)
+        finally:
+            consumer.close()
+
     def _partitions(self, consumer: Consumer, topic: str) -> list[TopicPartition]:
         return [
             TopicPartition(topic, p)
@@ -108,15 +132,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entry point; returns the process exit code."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(prog="topics", description="Create or inspect Kafka topics.")
-    parser.add_argument("action", choices=["create", "count", "committed"])
-    parser.add_argument("--group", help="consumer group, for committed")
+    parser.add_argument("action", choices=["create", "count", "committed", "commit"])
+    parser.add_argument("--group", help="consumer group, for committed and commit")
+    parser.add_argument("--offset", action="append", default=[], metavar="PARTITION=OFFSET", help="for commit")
     parser.add_argument("topics", nargs="+")
     args = parser.parse_args(argv)
-    if (args.action == "committed") != bool(args.group):
-        parser.error("committed needs --group, and nothing else takes it")
+    if (args.action in ("committed", "commit")) != bool(args.group):
+        parser.error("committed and commit need --group, and nothing else takes it")
+    if (args.action == "commit") != bool(args.offset):
+        parser.error("commit needs --offset, and nothing else takes it")
+    offsets = {int(partition): int(offset) for partition, _, offset in (item.partition("=") for item in args.offset)}
     admin = TopicAdmin(KafkaConnection.from_env())
     for topic in args.topics:
-        if args.action == "count":
+        if args.action == "commit":
+            admin.commit(topic, args.group, offsets)
+            log.info("%s: %s starts at %s", topic, args.group, offsets)
+        elif args.action == "count":
             log.info("%s=%d", topic, admin.count(topic))
         elif args.action == "committed":
             for partition, offset in admin.committed(topic, args.group).items():
