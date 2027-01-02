@@ -43,7 +43,7 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 0. **Polaris follow-ups**: push the `polaris-init` image to a registry and override `image` for cloud profiles (they cannot deploy without it); verify the S3/ADLS catalog storage settings; re-run the benchmarks with the same components scaled down on both catalogs if a like-for-like comparison is wanted.
 1. **Cloud profiles**: `terraform plan`/apply in a scratch Azure and AWS account, then deploy. Expect chart-key fixes (ADLS auth in Trino/Polaris/Spark, Airbyte on Azure/S3 storage types, Airflow remote logging). Cloud smoke checks (ExternalSecrets, workload identity) are not written yet.
 2. **Smoke suite**: add an in-cluster Job mode (`SMOKE_MODE=incluster` is wired in `env.py` but there is no image or Job manifest), a Spark headroom skip like the Airbyte one, and observability checks once that component is enabled somewhere.
-3. **Airflow DAG delivery**: replace the per-file ConfigMap mounts with git-sync.
+3. **Airflow DAG delivery**: done, git-sync from the branch in the profile's `dags`.
 4. **Polaris**: wire an external IdP (OIDC) for catalog authentication, and review snapshot/GC behaviour before relying on time travel (`expire_snapshots` from Spark deletes files on `local`; cloud storage untested).
 5. **Airbyte sizing**: a `faker_demo` sync reserved 768 MiB on 2026-12-31, not the ~4 GiB noted earlier. Confirm with a real source.
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.

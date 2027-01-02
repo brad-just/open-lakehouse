@@ -63,7 +63,7 @@ streaming:
 
 1. A hook registers the stream's schema and creates its topics. If the registry refuses the schema, the deploy fails and running jobs are left alone; `kubectl -n streams logs job/stream-jobs-prepare` says why.
 2. The files in `streaming/<name>` go in as a ConfigMap, so a new or changed stream needs no new image. Only runner changes (`src/lakehouse/streaming`) do.
-3. The Flink operator starts or upgrades the job. Upgrades keep its state (`last-state`), and a savepoint is taken every 6 hours, 10 kept.
+3. The Flink operator starts or upgrades the job. Upgrades stop the job with a savepoint and continue from it; a job too unhealthy for that continues from its last checkpoint. A savepoint is also taken every 6 hours, 10 kept.
 
 Each job has its own Kafka user, which can read only its topic and write only its dead-letter topic, and catalog level `stream` (creates and appends to tables in `bronze` and `silver`, drops none).
 
@@ -108,7 +108,7 @@ Each table is created from the columns its SQL selects, marked `lakehouse.mainte
 
 ### When the old state does not fit
 
-Flink matches saved state to operators by ID, and the runner derives the IDs from what an operator is for (`src/lakehouse/streaming/operator_ids.py`). If the new version has no operator for some of the state, the job refuses to start: `Cannot map checkpoint/savepoint state for operator ...`. Nothing is lost or repeated by that, and events wait in Kafka. **Do not set `allowNonRestoredState`:** it also skips files that were written but not yet committed, which loses those events.
+Flink matches saved state to operators by ID, and the runner derives the IDs from what an operator is for (`src/lakehouse/streaming/operator_ids.py`). If the new version has no operator for some of the state, the job refuses to start: `Cannot map checkpoint/savepoint state for operator ...`. Nothing is lost or repeated by that, and events wait in Kafka. (`There is no operator for the state ...` is a milder case: an upgrade from the last checkpoint after the SQL changed. Restore that checkpoint by hand as below, with the **new** version.) **Do not set `allowNonRestoredState`:** it also skips files that were written but not yet committed, which loses those events.
 
 If you already tried to upgrade, first go back: deploy the previous version and restore it from its last checkpoint. The operator does not do this by itself once a job has failed (`Manual restore required`). `<job>` is the stream's name with dashes; the newest `chk-<n>` directory under `flink/<name>/checkpoints/` is the one to use.
 
