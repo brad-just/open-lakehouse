@@ -3,17 +3,12 @@
 _Updated 2027-01-01._
 
 ## Start here
-Streaming phases 1 and 2 and table maintenance are on `main` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5), merged 2027-01-01), and the local Airflow follows `main`. `pipeline_faker_demo` passed again on 2027-01-01 in 8 min 43 s, with Superset at 0. In order:
+Streaming phases 1 to 3 and table maintenance are built and proven on `local` ([phase 3 results](streaming.md#phase-3-results-2027-01-01)). `pipeline_faker_demo` passed again on 2027-01-01 in 8 min 43 s, with Superset at 0. In order:
 
-1. **[Phase 3](streaming.md#roadmap), silver**, in progress on `feat/streaming-silver`:
-   1. **Catalog level** that writes `bronze` and `silver`: `AccessLevel` and `grants_for` (`src/lakehouse/polaris`), the registry model, the level lists in `charts/lakehouse-core/templates/catalog.yaml` and `charts/polaris-init/templates/job.yaml`, then `catalog:` of `stream-jobs`, and `docs/contracts.md`.
-   2. **Stream spec**: an optional silver table and a `silver.sql` next to `bronze.sql`; extend the S1 check to silver tables and dbt models.
-   3. **Runner**: write bronze and silver from one read of Kafka in the same statement set. Silver is row-level only.
-   4. **De-duplicate** the demo's silver on `event_id`. This is the first stateful operator, so it needs a state TTL and stable operator IDs (S6). Adding silver to a job that already has state must be tested.
-   5. **dbt gold** on top of the demo's silver.
-   6. **Exit tests**: one writer per table verified; an upgrade from a savepoint keeps the de-duplication state (phase 2 proved only the last-checkpoint path).
-   - To decide first: the de-duplication window (how long a repeated event is still caught), and which gold table the demo should show.
-2. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. State from de-duplication may make it slower; measure again in phase 3.
+1. **[Phase 4](streaming.md#roadmap), cloud and operations.** Needs a real cloud account for most of it. What can start on `local`: metrics and alerts on failed checkpoints and consumer lag.
+2. **Slow recovery**: events around a lost pod are still 2 to 4 minutes late on this VM ([phase 3 results](streaming.md#phase-3-results-2027-01-01)). Measure where the time goes first.
+3. **A failed upgrade needs a person**: the Flink operator does not go back to the old version by itself ([steps](flink-jobs.md#when-the-old-state-does-not-fit)). Its rollback feature is experimental and untested here.
+4. **Upgrade savepoints**: every upgrade now leaves one in `flink/<name>/savepoints`. Check whether the limit of 10 covers them or they need cleaning up.
 
 **Starting up again:** `colima start lakehouse`, then `DOCKER_CONTEXT=colima-lakehouse docker start lakehouse-control-plane` (the node was stopped by hand), then wait for a load below 15 before anything else. The replica counts were left at Airbyte, Airflow, Trino and streaming 1, Superset 0. Airflow runs the schedules it missed, so consider scaling Airbyte to 0 until those finish. No stream is deployed: `make stream-up NAME=purchases_demo`. Do not run `make validate` while the whole platform is up; it overloads the VM.
 
@@ -49,7 +44,7 @@ If the node will not come back: `make quickstart` (data is lost; re-run the Trin
 6. **Hardening**: default `admin/admin` for Superset and Airflow, NetworkPolicies, ingress + TLS, per-component DB roles, pin Redis image by digest.
 7. **Scale**: benchmarks at SF10+ on a multi-node cluster; Trino worker scale-out curves.
 8. **Reliability on a real cluster**: 3 Kafka brokers, 2 Polaris replicas, spread rules, multi-zone Postgres in Terraform, and `schema_registry_db` in the Terraform database lists. None is set yet.
-9. **Stream processing**: phases 1 and 2 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication.
+9. **Stream processing**: phases 1 to 3 done; see [streaming.md](streaming.md). Gaps: TLS on the broker, registry authentication.
 10. **Table maintenance**: on ([maintenance.md](maintenance.md)). Open: orphan deletion, alerts.
 
 ## Debugging cheat-sheet
