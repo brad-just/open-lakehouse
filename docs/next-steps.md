@@ -1,14 +1,11 @@
 # Next steps: testing and debugging
 
-_Updated 2026-12-31._
+_Updated 2027-01-01._
 
 ## Start here
-Table maintenance and streaming phases 1 and 2 are on `feat/streaming-flink` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5)). In order:
+Streaming phases 1 and 2 and table maintenance are on `main` ([PR 5](https://github.com/brad-just/open-lakehouse/pull/5), merged 2027-01-01), and the local Airflow follows `main`. `pipeline_faker_demo` passed again on 2027-01-01 in 8 min 43 s, with Superset at 0. In order:
 
-1. **Merge the PR, then point Airflow back at `main`** with `make up COMPONENT=airflow`. Until then the local release follows the feature branch, because `main` has no maintenance DAGs. Running `make up` *before* the merge removes them; keep them with `helmfile -e local --state-values-set dags.branch=feat/streaming-flink apply`.
-2. **Delete the empty namespaces** `flink-spike-operator`, `minio` and `nessie` (a person must do this).
-3. **Rerun `pipeline_faker_demo`** (`make run-pipeline NAME=faker_demo`, Superset at 0). Its last scheduled run (2027-01-01 00:00 UTC) failed while the VM was overloaded; it has not run since PostgreSQL got its reservation.
-4. **[Phase 3](streaming.md#roadmap), silver**, on a new branch from `main` once the PR is merged:
+1. **[Phase 3](streaming.md#roadmap), silver**, in progress on `feat/streaming-silver`:
    1. **Catalog level** that writes `bronze` and `silver`: `AccessLevel` and `grants_for` (`src/lakehouse/polaris`), the registry model, the level lists in `charts/lakehouse-core/templates/catalog.yaml` and `charts/polaris-init/templates/job.yaml`, then `catalog:` of `stream-jobs`, and `docs/contracts.md`.
    2. **Stream spec**: an optional silver table and a `silver.sql` next to `bronze.sql`; extend the S1 check to silver tables and dbt models.
    3. **Runner**: write bronze and silver from one read of Kafka in the same statement set. Silver is row-level only.
@@ -16,7 +13,7 @@ Table maintenance and streaming phases 1 and 2 are on `feat/streaming-flink` ([P
    5. **dbt gold** on top of the demo's silver.
    6. **Exit tests**: one writer per table verified; an upgrade from a savepoint keeps the de-duplication state (phase 2 proved only the last-checkpoint path).
    - To decide first: the de-duplication window (how long a repeated event is still caught), and which gold table the demo should show.
-5. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. State from de-duplication may make it slower; measure again in phase 3.
+2. **Slow recovery** ([phase 2 results](streaming.md#phase-2-results-2026-12-31)): 3 to 7 minutes after losing a pod on this VM. State from de-duplication may make it slower; measure again in phase 3.
 
 **Starting up again:** `colima start lakehouse`, then `DOCKER_CONTEXT=colima-lakehouse docker start lakehouse-control-plane` (the node was stopped by hand), then wait for a load below 15 before anything else. The replica counts were left at Airbyte, Airflow, Trino and streaming 1, Superset 0. Airflow runs the schedules it missed, so consider scaling Airbyte to 0 until those finish. No stream is deployed: `make stream-up NAME=purchases_demo`. Do not run `make validate` while the whole platform is up; it overloads the VM.
 
@@ -27,7 +24,7 @@ With every service at 1 replica and no job running, about 740 MB is free, so kee
 | Area | State |
 |---|---|
 | `local` profile on kind | Polaris catalog deployed. Smoke tests pass in groups; `pipeline_faker_demo` passes; all 8 benchmark runs complete with no failed queries |
-| Catalog data | Recreated, not migrated. The old `nessie_db`, its role, orphaned warehouse files and stale images were removed; an empty `nessie` namespace remains |
+| Catalog data | Recreated, not migrated. The old `nessie_db`, its role, orphaned warehouse files and stale images were removed; the empty namespaces are gone |
 | CI | `validate`, `secrets-scan`, `hadolint` and the `e2e` kind job pass on PR #4 |
 | Azure / AWS profiles and Terraform | Render and `terraform validate` only. Never applied |
 | Branch protection on `main` | On: PR required, checks `validate`, `secrets-scan`, `hadolint` |
