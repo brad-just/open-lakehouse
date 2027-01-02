@@ -36,11 +36,12 @@ def profile() -> Profile:
 
 
 def enabled(component: str) -> bool:
-    """Whether a component is enabled in the profile (profile override beats the registry default)."""
+    """Whether a component is deployed: enabled (profile override beats registry) and its required backends selected."""
     comp = registry().get(component)
-    default = comp.enabled if comp else False
+    if comp is None or (comp.requires and not comp.requires.met_by(profile().backends)):
+        return False
     override = (profile().components or {}).get(component, {})
-    return bool(override.get("enabled", default))
+    return bool(override.get("enabled", comp.enabled))
 
 
 def namespace(component: str) -> str:

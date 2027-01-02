@@ -9,14 +9,28 @@ dependencies = ["pydantic>=2.9,<3", "pyyaml>=6", "requests>=2.32"]
 [project.optional-dependencies]
 # Only needed where benchmarks run (the bench image installs this extra).
 bench = ["trino==0.333.0", "pyiceberg[pyarrow,s3fs,adlfs]==0.9.1"]
+streaming = [
+    "confluent-kafka>=2.6",
+    "fastavro>=1.9",
+]
 
 [project.scripts]
 lakehouse-bench = "lakehouse.bench.cli:run_main"
 lakehouse-bench-report = "lakehouse.bench.cli:report_main"
 lakehouse-polaris-init = "lakehouse.polaris.cli:main"
+lakehouse-events = "lakehouse.streaming.cli:main"
 
 [dependency-groups]
-dev = ["black==26.12.0", "ruff>=0.8", "mypy>=1.13", "pytest>=8", "types-requests", "types-PyYAML", "pre-commit==4.0.1"]
+dev = [
+    "black==26.12.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8",
+    "types-requests",
+    "types-PyYAML",
+    "pre-commit==4.0.1",
+    "fastavro>=1.9",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -49,6 +63,10 @@ convention = "google"
 "src/lakehouse/bench/**" = ["S608"]
 # Runs in the Spark image on Python 3.8, which has no datetime.UTC (3.11+) and no PEP 604 at runtime.
 "bench/spark_runner.py" = ["UP006", "UP007", "UP017", "UP035", "UP045"]
+# Runs in the Spark image on Python 3.10, which has no datetime.UTC (3.11+). SQL is built from catalog identifiers.
+"src/lakehouse/maintenance/spark_job.py" = ["UP017", "S608"]
+# Flink SQL is built from the stream definition and platform settings, never from event data.
+"src/lakehouse/streaming/job.py" = ["S608"]
 
 [tool.mypy]
 strict = true
@@ -70,3 +88,12 @@ ignore_missing_imports = true
 # Airflow's decorators are untyped here because Airflow is only installed in its own image.
 module = ["dags.*", "pipelines", "lakehouse_smoke"]
 disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+# PyFlink is only installed in the Flink image (docker/flink); confluent-kafka only with the `streaming` extra.
+module = ["pyflink.*", "fastavro", "confluent_kafka.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["lakehouse.streaming.job"]
+disallow_subclassing_any = false

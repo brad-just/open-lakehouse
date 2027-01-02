@@ -1,0 +1,5 @@
+# Without a request the database is last in line for CPU and is restarted whenever the VM is busy, taking Airflow, Airbyte
+# and Polaris with it. No limits: it may use what is idle. More memory would leave no room for maintenance next to a stream.
+postgres:
+  inCluster:
+    resources: {requests: {cpu: 500m, memory: 384Mi}}

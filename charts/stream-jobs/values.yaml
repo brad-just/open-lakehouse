@@ -1,0 +1,19 @@
+# Rendered by Helmfile: components/stream-jobs/values.yaml.gotmpl + backends/storage/<b>/stream-jobs.yaml.gotmpl
+# + profiles/<env>/values/stream-jobs.yaml.gotmpl. Checked by values.schema.json.
+# `dev` is the tag `make images` gives every image built on your machine (docker/flink), for kind only. A cloud profile
+# must set a pinned image from a registry its cluster can pull, in profiles/<env>/values/stream-jobs.yaml.gotmpl.
+image: open-lakehouse/flink:dev
+imagePullPolicy: IfNotPresent
+# The deploy step (topics, schemas) runs as the namespace's own Kafka user, jobs as one user each.
+deploySecret: lakehouse-streaming
+storage:
+  stateUrl: ""            # checkpoints, savepoints and HA metadata; must end in /flink, never under warehouse/ (rule S4)
+  flinkConfiguration: {}  # how Flink's file system reaches it
+  env: []                 # extra variables of the Flink containers (credentials by reference only)
+savepoints:
+  interval: 6h
+  keep: 10
+jobManager: {memory: 1024m, cpu: 0.5}
+taskManager: {memory: 1728m, cpu: 0.5}
+# <stream name>: {files: {<file name>: <content>}}, i.e. the directory streaming/<name>.
+jobs: {}

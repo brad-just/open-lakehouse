@@ -6,9 +6,16 @@ postgres:
   backend: in-cluster     # in-cluster | aws-rds | azure-flexible
 secrets:
   backend: generated      # generated (chart-created K8s Secrets) | aws-secrets-manager | azure-key-vault
+streaming:
+  backend: strimzi        # none | strimzi (Kafka, schema registry and the Flink operator; about 2 GiB). See docs/streaming.md
+  jobs: []                # streams to run (directories under streaming/). None by default: the VM has no room for one next
+                          # to everything else. `make stream-up NAME=<name>` starts one
 sizing: small
 # DAGs and pipeline definitions are delivered by git-sync from this repo (dags/ + pipelines/). Point it at your fork or branch.
 # Private repo: add credentialsSecret (HTTPS token) or sshKeySecret and see docs/authentication.md.
 dags:
   repo: https://github.com/brad-just/open-lakehouse.git
   branch: main
+# Table maintenance (docs/maintenance.md): 0 executors = the Spark driver does the work, so it fits next to a running stream.
+maintenance:
+  executors: 0

@@ -69,3 +69,11 @@ def test_bench_result_round_trip() -> None:
         "queries": [{"id": "q01", "runs": [0.1, 0.2]}],
     }
     assert BenchResult.model_validate(doc).queries[0].runs == [0.1, 0.2]
+
+
+def test_streaming_components_need_a_streaming_backend() -> None:
+    kafka = Registry.from_file(ROOT / "components/registry.yaml").components["kafka"]
+    base = Profile.from_file(ROOT / "profiles/aws/profile.yaml")
+    assert kafka.requires is not None
+    assert base.backends["streaming"] == "none" and not kafka.requires.met_by(base.backends)
+    assert kafka.requires.met_by({**base.backends, "streaming": "strimzi"})

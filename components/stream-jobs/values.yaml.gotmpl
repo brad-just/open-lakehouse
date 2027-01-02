@@ -1,0 +1,13 @@
+# Chart: charts/stream-jobs. One Flink job per name in the profile's `streaming.jobs`, from the files in streaming/<name>.
+jobs:
+{{- range $name := dig "streaming" "jobs" (list) .Values }}
+{{- $dir := printf "../../streaming/%s" $name }}
+{{- $spec := readFile (printf "%s/stream.yaml" $dir) }}
+{{- $schema := (fromYaml $spec).source.schema }}
+  {{ $name }}:
+    files:
+      stream.yaml: {{ $spec | toJson }}
+      bronze.sql: {{ readFile (printf "%s/bronze.sql" $dir) | toJson }}
+      {{ $schema }}: {{ readFile (printf "%s/%s" $dir $schema) | toJson }}
+{{- else }} {}
+{{- end }}

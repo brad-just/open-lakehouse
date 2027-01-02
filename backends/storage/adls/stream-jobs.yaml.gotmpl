@@ -1,0 +1,4 @@
+# TODO: streams do not run on Azure yet (docs/streaming.md, phase 4): the image lacks Flink's Azure file system plugin and
+# the runner writes tables through S3FileIO.
+storage:
+  stateUrl: abfss://{{ .Values.storage.bucket }}@{{ .Values.storage.account }}.dfs.core.windows.net/flink

@@ -1,5 +1,6 @@
 """The ``components/registry.yaml`` format: every deployable component and its chart."""
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -18,6 +19,19 @@ class Requires(BaseModel):
     storage: list[str] = Field(default_factory=list)
     postgres: list[str] = Field(default_factory=list)
     secrets: list[str] = Field(default_factory=list)
+    streaming: list[str] = Field(default_factory=list)
+
+    def met_by(self, backends: Mapping[str, str]) -> bool:
+        """Whether a profile's backends satisfy every requirement.
+
+        Args:
+            backends: Selected backend per kind (``Profile.backends``).
+
+        Returns:
+            True when each requirement that is set contains the selected backend.
+        """
+        wanted: dict[str, list[str]] = self.model_dump()
+        return all(not allowed or backends[kind] in allowed for kind, allowed in wanted.items())
 
 
 class Component(BaseModel):
@@ -45,7 +59,7 @@ class Component(BaseModel):
     namespace: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]+$")]
     enabled: bool
     needs: list[str] = Field(default_factory=list)
-    uses: list[Literal["storage", "postgres"]] = Field(default_factory=list)
+    uses: list[Literal["storage", "postgres", "streaming"]] = Field(default_factory=list)
     requires: Requires | None = None
     postgres_create_db: bool | None = Field(default=None, alias="postgresCreateDb")
     catalog: Literal["admin", "ingest", "read"] | None = None

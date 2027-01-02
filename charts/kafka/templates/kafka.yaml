@@ -1,0 +1,54 @@
+{{- $replication := min 3 (int .Values.replicas) }}
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  labels:
+    strimzi.io/cluster: {{ .Values.clusterName }}
+spec:
+  replicas: {{ .Values.replicas }}
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: {{ .Values.storageSize }}
+        kraftMetadata: shared
+        deleteClaim: false
+  jvmOptions:
+    "-Xms": {{ .Values.heap }}
+    "-Xmx": {{ .Values.heap }}
+  resources: {{- toYaml .Values.resources | nindent 4 }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: {{ .Values.clusterName }}
+spec:
+  kafka:
+    version: {{ .Values.version }}
+    listeners:
+      # TODO: TLS. Like the other in-cluster endpoints this one is unencrypted; SCRAM never sends the password itself.
+      - name: sasl
+        port: 9092
+        type: internal
+        tls: false
+        authentication:
+          type: scram-sha-512
+    authorization:
+      type: simple
+    config:
+      # Topics are declared by whoever owns the stream; a typo must not create one.
+      auto.create.topics.enable: false
+      default.replication.factor: {{ $replication }}
+      min.insync.replicas: {{ max 1 (sub $replication 1) }}
+      offsets.topic.replication.factor: {{ $replication }}
+      transaction.state.log.replication.factor: {{ $replication }}
+      transaction.state.log.min.isr: {{ max 1 (sub $replication 1) }}
+      log.retention.hours: {{ .Values.retentionHours }}
+  entityOperator:
+    userOperator:
+      # The JVM needs over a minute on a loaded node; the default (10 s, 3 tries) restarts it mid-start.
+      livenessProbe: {initialDelaySeconds: 60, timeoutSeconds: 5, failureThreshold: 12}
+      resources: {{- toYaml .Values.userOperator.resources | nindent 8 }}

@@ -1,9 +1,13 @@
 # open-lakehouse
 
-A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Polaris catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
+A Kubernetes-native, cloud-portable open lakehouse for batch and streaming data, in Apache Iceberg tables (Polaris catalog):
+- **Batch**: **Airbyte → Iceberg → dbt on Trino**, orchestrated by Airflow.
+- **Streaming**: **Kafka → Flink → Iceberg**, queryable within seconds. A profile turns it on; today only `local` does.
+- **Shared**: Trino and Superset for queries, Spark for jobs and table maintenance.
+
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset) is deployed and verified end to end on kind: Airbyte sync, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset, Kafka, schema registry, Flink operator) is deployed and verified end to end on kind: Airbyte sync, a demo stream from Kafka to Iceberg, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Prerequisites
 | Tool | Why | Notes |
@@ -23,7 +27,7 @@ make quickstart            # kind cluster + build/load images + deploy everythin
 or step by step:
 ```bash
 make cluster-up KIND_CONFIG=kind/kind-ci.yaml   # single-node kind cluster
-make images load-images                         # Superset, Spark, bench, Airbyte stub images
+make images load-images                         # Superset, Spark, bench, dbt, Flink, Airbyte stub images
 make up PROFILE=local                           # deploys in dependency order (~15-25 min first time)
 make smoke                                      # verifies every enabled component and the flows between them
 ```
@@ -46,6 +50,11 @@ make status                         # releases + any unhealthy pods
 - **Airflow**: DAGs come from `dags/` in this repo via git-sync (`dags:` in the profile selects repo/branch). Postgres holds metadata only, never data.
 - **Airbyte**: logs/state use the in-cluster object store; sync data goes straight to Iceberg through Polaris.
 - **Spark**: submit a `SparkApplication` in a namespace listed under `spark.jobNamespaces` (`default`, `lakehouse-bench`); the Iceberg/Polaris catalog settings are in `backends/storage/<backend>/spark-conf.properties`.
+
+## Stream processing
+Set `streaming.backend: strimzi` in a profile to add Kafka, a schema registry and the Flink operator (on in `local`, off elsewhere). Design, rules and roadmap: [docs/streaming.md](docs/streaming.md). Demo job and how to write your own: [docs/flink-jobs.md](docs/flink-jobs.md).
+
+`make events ARGS='--count 5 --rate 0'` prints synthetic purchase events for testing (add `--bootstrap-servers` for Kafka). Airflow DAGs compact and expire every Iceberg table ([docs/maintenance.md](docs/maintenance.md)).
 
 ## Smoke tests
 `make smoke` runs a [uv](https://docs.astral.sh/uv/)-managed pytest suite (`tests/smoke/`) that only tests components enabled in the profile:
@@ -80,7 +89,7 @@ Run `make help` for the full list: `doctor validate cluster-up cluster-down up d
 - More: `.claude/skills/troubleshoot` and [docs/next-steps.md](docs/next-steps.md).
 
 ## AI-friendly by design
-`AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
+`AGENTS.md` + scoped `CLAUDE.md` files, Claude Code skills (`.claude/skills`: add-component, add-backend, deploy, run-benchmark, troubleshoot, upgrade-chart, new-profile, add-pipeline, add-streaming-job), slash commands (`/up /down /doctor /bench`), a permissions policy and a validation hook. Everything an agent does goes through deterministic `make` targets and schema-validated data.
 
 ## Contributing
 Run `make hooks` once after cloning: it installs git pre-commit and pre-push hooks (Black, ruff, `mypy --strict`, JSON formatting, schema drift, repo checks, gitleaks, unit tests on push) that mirror CI. `make precommit` runs them all on demand. The hooks need a reasonably recent `git`; `pre-commit` is pinned to a release that works with git 2.13 and later. `make validate` must pass. Python follows the guidelines in [AGENTS.md](AGENTS.md). Add components/backends via the skills or [docs/extending.md](docs/extending.md). Licensed Apache-2.0.

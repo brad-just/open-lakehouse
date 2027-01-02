@@ -1,0 +1,6 @@
+apiVersion: v2
+name: stream-jobs
+description: One Flink job per enabled directory under streaming/, plus the topics and schemas it needs
+type: application
+version: 0.1.0
+appVersion: "2.3.1"   # Flink; must equal docker/flink (rule S12, checked by make validate)

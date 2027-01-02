@@ -26,6 +26,13 @@ dags:
 # Settings the DAG factory (dags/pipelines.py) uses to launch the dbt pod; its project is checked out from the same repo/branch.
 {{- $dbt := dig "dbt" (dict) .Values }}
 env:
+  # Table maintenance (dags/maintenance.py): which backend settings to use and which image holds the Spark job.
+{{- $m := dig "maintenance" (dict) .Values }}
+  - {name: STORAGE_BACKEND, value: {{ .Values.storage.backend | quote }}}
+  - {name: STORAGE_REGION, value: {{ dig "storage" "region" "us-east-1" .Values | quote }}}
+  - {name: MAINTENANCE_IMAGE, value: {{ dig "image" "open-lakehouse/spark:dev" $m | quote }}}
+  - {name: MAINTENANCE_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $m | quote }}}
+  - {name: MAINTENANCE_EXECUTORS, value: {{ dig "executors" 1 $m | quote }}}
   - {name: DBT_IMAGE, value: {{ dig "image" "open-lakehouse/dbt:dev" $dbt | quote }}}
   - {name: DBT_IMAGE_PULL_POLICY, value: {{ dig "imagePullPolicy" "IfNotPresent" $dbt | quote }}}
   - {name: GIT_SYNC_REPO, value: {{ dig "repo" "" $d | quote }}}
@@ -39,3 +46,14 @@ extraEnvFrom: |
 # Helm hooks + `helm --wait` deadlock (pods wait for the migration Job, which only starts after the wait): run the jobs as plain resources.
 migrateDatabaseJob: {useHelmHooks: false}
 createUserJob: {useHelmHooks: false}
+# Everything here takes over a minute to start on a loaded node, and the exec checks start a whole `airflow` command each time.
+# With the chart's limits (60 s to start, 20 s per check) Kubernetes restarts them as they come up, which adds more load.
+apiServer:
+  startupProbe: {failureThreshold: 30}
+scheduler:
+  startupProbe: {timeoutSeconds: 60, failureThreshold: 30}
+  livenessProbe: {timeoutSeconds: 60}
+dagProcessor:
+  livenessProbe: {initialDelaySeconds: 120, timeoutSeconds: 60}
+triggerer:
+  livenessProbe: {initialDelaySeconds: 120, timeoutSeconds: 60}

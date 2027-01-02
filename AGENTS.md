@@ -1,12 +1,16 @@
 # open-lakehouse — agent guide
 
-A Kubernetes-native open lakehouse: Airbyte → Iceberg (Apache Polaris catalog) on object storage, Spark (operator), Trino, Airflow, Superset.
+A Kubernetes-native open lakehouse for batch and streaming data, in Iceberg tables (Apache Polaris catalog) on object storage.
+- **Batch**: Airbyte → bronze, dbt on Trino → silver and gold, orchestrated by Airflow.
+- **Streaming**: Kafka (with a schema registry) → Flink → bronze, within seconds. A profile turns it on; today only `local` does.
+- **Shared**: Trino and Superset for queries, Spark (operator) for jobs and table maintenance.
+
 Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
 
 ## Mental model (read this first)
 1. **Registry** (`components/registry.yaml`) lists components, pinned chart versions, dependencies (`needs`), and which backend contracts they `use`.
-2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (seaweedfs|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `secrets`.
-3. **Contracts** (`docs/contracts.md`): components never talk to a cloud directly. They read Secret `<component>-db` and Secret `lakehouse-storage` (or workload identity). The `platform` chart (`charts/lakehouse-core`) produces these from whichever backend the profile selects.
+2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (seaweedfs|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `streaming` (none|strimzi), `secrets`.
+3. **Contracts** (`docs/contracts.md`): components never talk to a cloud directly. They read Secret `<component>-db`, Secret `lakehouse-storage` (or workload identity) and, for Kafka, Secret `lakehouse-streaming`. The `platform` chart (`charts/lakehouse-core`) produces these from whichever backend the profile selects.
 4. **Helmfile** (`helmfile.yaml.gotmpl`) generates releases from the registry and layers values:
    `components/<c>/values.yaml.gotmpl` → `backends/<kind>/<backend>/<c>.yaml.gotmpl` → `profiles/<env>/values/<c>.yaml.gotmpl`.
 
@@ -35,6 +39,17 @@ Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azur
 - Tag every cloud resource `project`, `environment`, `managed-by=terraform`. No hardcoded regions/names in Terraform.
 - Leave `# TODO:` for deferred tuning; don't invent values you can't verify (chart keys, versions) — say so in the PR.
 
+## Table maintenance (`docs/maintenance.md`)
+Every Iceberg table is covered, found by listing the catalog. A table opts out only through its own properties.
+
+## Streaming (read `docs/streaming.md` before any Kafka or Flink work)
+A job is a directory under `streaming/` (`docs/flink-jobs.md`). Kafka, registry and Flink operator deploy only with `streaming.backend: strimzi`; `charts/stream-jobs` runs the streams in the profile's `streaming.jobs`. `make stream-up` starts one on kind.
+Target latency is seconds; jobs are PyFlink (Python 3.12) with Flink SQL. Build in roadmap order and do not skip a phase's exit criteria. Rule IDs below are defined there.
+- One writer per table (S1). Flink writes `bronze`, and row-level `silver` for streaming sources; `gold` stays in dbt.
+- Append-only, with a declared schema and a dead-letter topic (S2, S7, S8).
+- Flink, Iceberg runtime, Kafka connector and operator versions move together (S12). Verify compatibility; do not guess.
+- Compaction and snapshot expiry ship with the first streaming job; expiry never outruns the longest tolerated outage (S10).
+
 ## Guidelines (judgment calls)
 - Prefer the smallest change that keeps `make validate` green; extend via the registry/backends rather than editing the Helmfile.
 - Resource sizing in `profiles/<env>/values/`; the base component values stay minimal.
@@ -54,6 +69,6 @@ Apply to every new Python component and to any file you substantially change. Th
 
 ## Where things live
 `components/` registry + per-component values · `backends/` per-backend values · `profiles/` env selection + sizing · `charts/lakehouse-core/` contract chart ·
-`terraform/modules/{azure,aws}` cloud backends · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
+`terraform/modules/{azure,aws}` cloud backends · `streaming/` stream jobs · `bench/` benchmark framework · `docker/` images · `scripts/` deterministic helpers · `.claude/` skills, commands, hooks · `docs/`.
 
 Claude Code users: skills in `.claude/skills/`, commands in `.claude/commands/` (`/up`, `/down`, `/doctor`, `/bench`).

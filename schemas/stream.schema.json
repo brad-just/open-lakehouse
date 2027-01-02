@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "StreamSink": {
+      "additionalProperties": false,
+      "description": "Where a stream writes to.\n\nAttributes:\n    table: ``bronze.<table>`` in the Iceberg catalog.",
+      "properties": {
+        "table": {
+          "pattern": "^bronze\\.[a-z][a-z0-9_]*$",
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table"
+      ],
+      "title": "StreamSink",
+      "type": "object"
+    },
+    "StreamSource": {
+      "additionalProperties": false,
+      "description": "Where a stream reads from.\n\nAttributes:\n    topic: Kafka topic; its dead-letter topic is ``<topic>.dlq``.\n    schema_file: Avro schema file in the stream's directory (``schema`` in YAML).",
+      "properties": {
+        "topic": {
+          "pattern": "^[a-zA-Z0-9._-]{1,200}$",
+          "title": "Topic",
+          "type": "string"
+        },
+        "schema": {
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Schema",
+          "type": "string"
+        }
+      },
+      "required": [
+        "topic",
+        "schema"
+      ],
+      "title": "StreamSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A complete stream definition.\n\nAttributes:\n    name: Stream name; also the directory name and, with ``-`` for ``_``, the job name.\n    description: Free text.\n    source: The Kafka side.\n    sink: The Iceberg side.\n    checkpoint_seconds: Checkpoint interval, which is also how often new rows become visible.",
+  "properties": {
+    "name": {
+      "pattern": "^[a-z][a-z0-9_]{0,40}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "source": {
+      "$ref": "#/$defs/StreamSource"
+    },
+    "sink": {
+      "$ref": "#/$defs/StreamSink"
+    },
+    "checkpoint_seconds": {
+      "default": 10,
+      "maximum": 30,
+      "minimum": 5,
+      "title": "Checkpoint Seconds",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "source",
+    "sink"
+  ],
+  "title": "StreamSpec",
+  "type": "object"
+}

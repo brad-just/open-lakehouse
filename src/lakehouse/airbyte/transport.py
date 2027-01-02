@@ -29,11 +29,11 @@ class JsonTransport(Protocol):
 class RequestsTransport:
     """``JsonTransport`` implemented with ``requests``."""
 
-    def __init__(self, timeout: float = 60.0) -> None:
+    def __init__(self, timeout: float = 180.0) -> None:
         """Create a transport.
 
         Args:
-            timeout: Per-request timeout in seconds.
+            timeout: Per-request timeout in seconds. Starting a sync can take over a minute on a busy node.
         """
         self._timeout = timeout
 

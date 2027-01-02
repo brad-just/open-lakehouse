@@ -1,0 +1,49 @@
+{{- /* Streaming contract: Secret lakehouse-streaming in each consuming namespace, and Secret <job>-kafka with the same keys
+       for each stream job.
+       strimzi: this chart generates one SCRAM password per user and also places it in the Kafka namespace, where
+       charts/kafka turns it into a KafkaUser. */}}
+{{- define "lakehouse.streamingSecrets" -}}
+{{- $values := .root.Values.streaming }}
+{{- $pw := include "lakehouse.stableSecret" (dict "ns" .namespace "secret" .secret "key" "password") }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .secret }}
+  namespace: {{ .namespace }}
+stringData:
+  bootstrap-servers: "lakehouse-kafka-bootstrap.{{ $values.kafkaNamespace }}.svc.cluster.local:9092"
+  security-protocol: SASL_PLAINTEXT
+  sasl-mechanism: SCRAM-SHA-512
+  username: {{ .user | quote }}
+  password: {{ $pw | quote }}
+  registry-url: {{ $values.registryUrl | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .user }}-kafka-password
+  namespace: {{ $values.kafkaNamespace }}
+stringData:
+  password: {{ $pw | quote }}
+{{- end -}}
+{{- if eq .Values.streaming.backend "strimzi" }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.streaming.kafkaNamespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- $seen := dict }}
+{{- range .Values.consumers }}
+{{- /* One Secret, and so one Kafka user, per namespace. */}}
+{{- if and .streaming (not (hasKey $seen .namespace)) }}
+{{- $_ := set $seen .namespace true }}
+{{ include "lakehouse.streamingSecrets" (dict "root" $ "namespace" .namespace "secret" "lakehouse-streaming" "user" .name) }}
+{{- end }}
+{{- end }}
+{{- range .Values.streaming.jobs }}
+{{ include "lakehouse.streamingSecrets" (dict "root" $ "namespace" $.Values.streaming.jobsNamespace "secret" (printf "%s-kafka" .) "user" (printf "job-%s" .)) }}
+{{- end }}
+{{- end }}

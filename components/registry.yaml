@@ -10,8 +10,8 @@
 #   enabled        Default on/off. Profiles override via profiles/<env>/profile.yaml.
 #   needs          Other components that must be ready first (drives deploy order).
 #   requires       Only deploy when the selected backend is in the list, e.g. cnpg only for in-cluster postgres.
-#                  Keys: storage | postgres | secrets (matching profile.yaml). Multiple keys are ANDed.
-#   uses           Backend contracts this component consumes: [storage, postgres]. Selects backends/<kind>/<backend>/<name>.yaml.gotmpl.
+#                  Keys: storage | postgres | secrets | streaming (matching profile.yaml). Multiple keys are ANDed.
+#   uses           Backend contracts this component consumes: [storage, postgres, streaming]. Selects backends/<kind>/<backend>/<name>.yaml.gotmpl.
 #   catalog        Access level this component gets to the Iceberg catalog (admin | ingest | read). The platform chart
 #                  writes Secret `lakehouse-catalog` (uri, warehouse, credential, scope) into its namespace.
 #   postgresCreateDb  Grant the in-cluster DB role CREATEDB (Temporal in Airbyte needs it).
@@ -27,6 +27,8 @@ repositories:
   apache-airflow: https://airflow.apache.org
   superset: https://apache.github.io/superset
   prometheus-community: https://prometheus-community.github.io/helm-charts
+  strimzi: https://strimzi.io/charts
+  flink-operator: https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.16.1   # one repository per release: bump with the version
 
 components:
   cnpg:
@@ -104,7 +106,7 @@ components:
   trino:
     repo: trino
     chart: trino
-    version: "1.42.1"
+    version: "1.45.0"   # Trino 484: bundles the same Iceberg (1.12.0) as Polaris 1.10.0 and docker/spark
     namespace: trino
     enabled: true
     needs: [polaris-init, seaweedfs]
@@ -136,6 +138,55 @@ components:
     enabled: true
     needs: [platform, trino, superset-redis]
     uses: [postgres]
+    timeout: 600
+  # Streaming (docs/streaming.md): deployed only when the profile sets `streaming.backend`.
+  strimzi:
+    repo: strimzi
+    chart: strimzi-kafka-operator
+    version: "1.4.0"
+    namespace: strimzi
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [platform]
+    timeout: 600
+  kafka:   # the broker itself, as Strimzi resources
+    repo: local
+    chart: ./charts/kafka
+    version: "0.1.0"
+    namespace: kafka
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [strimzi]
+    timeout: 600
+  schema-registry:
+    repo: local
+    chart: ./charts/schema-registry
+    version: "0.1.0"
+    namespace: schema-registry
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [platform]
+    uses: [postgres]
+    timeout: 600
+  flink-operator:   # moves together with docker/flink (docs/streaming.md, rule S12)
+    repo: flink-operator
+    chart: flink-kubernetes-operator
+    version: "1.16.1"
+    namespace: flink-operator
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [platform]
+    timeout: 600
+  stream-jobs:   # the Flink jobs in the profile's `streaming.jobs`; their namespace is the one the operator watches
+    repo: local
+    chart: ./charts/stream-jobs
+    version: "0.1.0"
+    namespace: streams
+    enabled: true
+    requires: {streaming: [strimzi]}
+    needs: [flink-operator, kafka, schema-registry, polaris-init, seaweedfs]
+    uses: [storage, streaming]
+    catalog: ingest
     timeout: 600
   observability:
     repo: prometheus-community

@@ -13,11 +13,16 @@
 | airbyte | airbyte/airbyte | postgres, storage | Ingestion |
 | airflow | apache-airflow | postgres, storage | KubernetesExecutor; remote logs to object storage |
 | superset | apache/superset | postgres | Bundled Redis |
+| strimzi | strimzi-kafka-operator | — | Kafka operator. Only with `streaming.backend: strimzi`, like the next four |
+| kafka | `charts/kafka` | — | Broker (KRaft) and its users as Strimzi resources |
+| schema-registry | `charts/schema-registry` | postgres | Apicurio Registry, Avro schemas, Confluent-compatible API |
+| flink-operator | flink-kubernetes-operator | — | Stream jobs as FlinkDeployment CRDs; image in `docker/flink` |
+| stream-jobs | `charts/stream-jobs` | storage, streaming | The streams in the profile's `streaming.jobs`, with a hook Job for their topics and schemas ([flink-jobs.md](flink-jobs.md)) |
 | observability | kube-prometheus-stack | — | Optional, off by default |
 
 `polaris-init` runs from the locally built `open-lakehouse/bench:dev` image: run `make images load-images` before the first `make up` (`make quickstart` does). Cloud profiles need that image in a registry and `image.tools` set in `profiles/<env>/values/polaris-init.yaml.gotmpl`; `make up` refuses to deploy them without it (`scripts/preflight.py`).
 
-Version coupling to watch: Iceberg runtime (Spark image) ↔ Polaris server ↔ Trino's Iceberg connector.
+Version coupling: the Spark image, the Polaris server and Trino all use Iceberg **1.12.0** (Trino chart 1.45.0). Upgrade them together; check the bundled version of a new Trino or Polaris release first ([version set](streaming.md#version-set)). With streaming: Flink ↔ Iceberg Flink runtime ↔ Flink Kafka connector ↔ Flink operator ([version set](streaming.md#version-set)).
 
 ## Getting data in
 - **Demo data**: `make demo-data [SCALE=tiny|sf1]` (TPC-H into `iceberg.demo`, via Trino).

@@ -9,7 +9,7 @@ CLUSTER   ?= lakehouse
 KIND_CONFIG ?= kind/kind-config.yaml   # use kind/kind-ci.yaml for a single node / small machines
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor validate lint fmt fmt-check hooks precommit schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt quickstart
+.PHONY: help doctor validate lint fmt fmt-check hooks precommit schemas unit cluster-up cluster-down up down diff status smoke test bench bench-report new-component images load-images ui creds sql logs demo-data load-file ingest-plan ingest-apply ingest-defs pipelines-validate run-pipeline dbt events stream-up stream-send stream-down quickstart
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
@@ -76,16 +76,17 @@ bench-report: ## Summarise results in bench/results/ as Markdown
 new-component: ## Scaffold a component: make new-component NAME=foo
 	@scripts/new-component.sh $(NAME)
 
-images: ## Build container images locally (spark, superset, bench, dbt)
+images: ## Build container images locally (spark, superset, bench, dbt, flink)
 	docker build -f docker/spark/Dockerfile -t open-lakehouse/spark:dev .
 	docker build -f docker/spark/Dockerfile --target bench -t open-lakehouse/spark-bench:dev .
 	docker build -t open-lakehouse/superset:dev docker/superset
 	docker build -t open-lakehouse/airbyte-minio-stub:dev docker/airbyte-minio-stub
 	docker build -t open-lakehouse/dbt:dev docker/dbt
 	docker build -t open-lakehouse/bench:dev -f docker/bench/Dockerfile .
+	docker build -t open-lakehouse/flink:dev -f docker/flink/Dockerfile .
 
 load-images: ## Load locally built images into the kind cluster
-	@for i in spark spark-bench superset bench airbyte-minio-stub dbt; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
+	@for i in spark spark-bench superset bench airbyte-minio-stub dbt flink; do kind load docker-image open-lakehouse/$$i:dev --name $(CLUSTER); done
 
 ui: ## Port-forward all enabled web UIs to localhost (Trino 8080, Superset 8088, Airflow 8081, Airbyte 8001, ...)
 	@scripts/ui.sh
@@ -117,6 +118,18 @@ ingest-defs: ## List Airbyte source/destination connector ids for pipeline.yaml 
 
 pipelines-validate: ## Validate pipeline definitions only
 	@scripts/py scripts/validate.py
+
+events: ## Publish synthetic events: make events ARGS='--count 100' (add --bootstrap-servers host:port for Kafka)
+	@uv run --quiet --extra streaming lakehouse-events $(ARGS)
+
+stream-up: ## Build the Flink image and run one stream (kind only): make stream-up NAME=purchases_demo
+	@PROFILE=$(PROFILE) scripts/stream.sh up $(NAME)
+
+stream-send: ## Publish synthetic events to a stream: make stream-send NAME=purchases_demo ARGS='--count 1000'
+	@PROFILE=$(PROFILE) scripts/stream.sh send $(NAME) $(ARGS)
+
+stream-down: ## Stop a stream (kind only; keeps its table, topics and checkpoints): make stream-down NAME=purchases_demo
+	@PROFILE=$(PROFILE) scripts/stream.sh down $(NAME)
 
 dbt: ## Run a dbt command in the dbt image, e.g. make dbt CMD=parse (parse needs no Trino; build/run need TRINO_HOST reachable)
 	@docker run --rm -e TRINO_HOST -e TRINO_PORT -e TRINO_USER -v "$(CURDIR):/repo:ro" open-lakehouse/dbt:dev $(CMD)

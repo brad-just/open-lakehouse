@@ -7,12 +7,13 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from lakehouse.models import BenchResult, PipelineSpec, Profile, Registry
+from lakehouse.models import BenchResult, PipelineSpec, Profile, Registry, StreamSpec
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS: dict[str, type[BaseModel]] = {
     "pipeline.schema.json": PipelineSpec,
     "registry.schema.json": Registry,
+    "stream.schema.json": StreamSpec,
     "profile.schema.json": Profile,
     "bench-result.schema.json": BenchResult,
 }

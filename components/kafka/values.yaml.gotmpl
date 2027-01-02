@@ -1,0 +1,15 @@
+# Chart: charts/kafka. One user per namespace that gets Secret lakehouse-streaming (components/platform/values.yaml.gotmpl).
+users:
+  - bench
+{{- range $name, $c := .Values.components }}
+{{- if has "streaming" (dig "uses" (list) $c) }}
+  - {{ $name }}
+{{- end }}
+{{- end }}
+# One more user per stream job, limited to that job's topics and consumer group (rule S11).
+jobs:
+{{- range $name := dig "streaming" "jobs" (list) .Values }}
+  - name: {{ $name | replace "_" "-" }}
+    topic: {{ (fromYaml (readFile (printf "../../streaming/%s/stream.yaml" $name))).source.topic }}
+{{- else }} []
+{{- end }}

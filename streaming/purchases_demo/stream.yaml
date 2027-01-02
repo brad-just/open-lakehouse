@@ -1,0 +1,13 @@
+# Demo stream: synthetic purchases (`make stream-send NAME=purchases_demo`) -> Kafka -> Flink -> iceberg.bronze.
+# Format: schemas/stream.schema.json. How to add your own: docs/flink-jobs.md.
+name: purchases_demo
+description: Synthetic purchases landed in bronze; demonstrates the streaming flow end to end.
+
+source:
+  topic: events.purchases      # undecodable records go to <topic>.dlq
+  schema: schema.avsc          # Avro, next to this file
+
+sink:
+  table: bronze.purchases_demo # created on first start from the columns bronze.sql selects
+
+checkpoint_seconds: 10         # new rows become visible once per checkpoint

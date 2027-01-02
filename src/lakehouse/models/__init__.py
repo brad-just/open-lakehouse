@@ -4,6 +4,7 @@ from lakehouse.models.bench import BenchEnvironment, BenchResult, QueryResult, S
 from lakehouse.models.pipeline import DbtSpec, PipelineSpec, SourceSpec
 from lakehouse.models.profile import Profile
 from lakehouse.models.registry import Component, Registry
+from lakehouse.models.stream import StreamSink, StreamSource, StreamSpec
 
 __all__ = [
     "BenchEnvironment",
@@ -15,5 +16,8 @@ __all__ = [
     "QueryResult",
     "Registry",
     "SourceSpec",
+    "StreamSink",
+    "StreamSource",
+    "StreamSpec",
     "SuiteSpec",
 ]

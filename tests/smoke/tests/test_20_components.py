@@ -1,5 +1,6 @@
 """L2: per-component health endpoints and APIs."""
 
+import psycopg
 import pytest
 import requests
 from lakehouse_smoke import env
@@ -79,6 +80,45 @@ def test_superset_health_and_login():
 def test_airbyte_health():
     u = env.url("airbyte", "airbyte-airbyte-server-svc", 8001)
     assert env.wait_for(lambda: get(f"{u}/api/v1/health").json().get("available"), what="Airbyte health")
+
+
+@pytest.mark.component("kafka")
+def test_kafka_is_ready():
+    """Strimzi reports the cluster and every user ready."""
+    ns = env.namespace("kafka")
+
+    def ready(plural):
+        items = env.custom().list_namespaced_custom_object("kafka.strimzi.io", "v1", ns, plural)["items"]
+        states = [{c["type"]: c["status"] for c in i.get("status", {}).get("conditions", [])} for i in items]
+        return bool(states) and all(s.get("Ready") == "True" for s in states)
+
+    env.wait_for(lambda: ready("kafkas"), what="Kafka cluster to be Ready")
+    env.wait_for(lambda: ready("kafkausers"), what="Kafka users to be Ready")
+
+
+@pytest.mark.component("schema-registry")
+def test_schema_registry_is_persistent_and_checks_compatibility():
+    """Schemas must live in PostgreSQL (the default is in-memory), under the platform's compatibility rule."""
+    u = env.url(env.namespace("schema-registry"), "schema-registry", 8080)
+    config = env.wait_for(lambda: get(f"{u}/apis/ccompat/v7/config").json(), what="schema registry API")
+    assert config["compatibilityLevel"] == "BACKWARD_TRANSITIVE"
+    s = env.secret(env.namespace("schema-registry"), "schema-registry-db")
+    if env.profile().postgres.backend != "in-cluster":
+        return
+    host, port = env.endpoint("lakehouse-system", "lakehouse-pg-rw", 5432)
+    with psycopg.connect(
+        host=host, port=port, dbname=s["database"], user=s["username"], password=s["password"], connect_timeout=15
+    ) as conn:
+        assert conn.execute("select count(*) from information_schema.tables where table_name = 'artifacts'").fetchone()[
+            0
+        ]
+
+
+@pytest.mark.component("flink-operator")
+def test_flink_operator_ready():
+    ns = env.namespace("flink-operator")
+    for d in env.apps().list_namespaced_deployment(ns).items:
+        assert (d.status.ready_replicas or 0) >= 1, f"{d.metadata.name} not ready"
 
 
 @pytest.mark.component("observability")

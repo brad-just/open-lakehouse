@@ -1,0 +1,6 @@
+apiVersion: v2
+name: schema-registry
+description: Apicurio Registry with PostgreSQL storage, serving the Confluent-compatible API
+type: application
+version: 0.1.0
+appVersion: "3.3.7"
