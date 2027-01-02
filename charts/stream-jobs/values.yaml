@@ -1,6 +1,8 @@
 # Rendered by Helmfile: components/stream-jobs/values.yaml.gotmpl + backends/storage/<b>/stream-jobs.yaml.gotmpl
 # + profiles/<env>/values/stream-jobs.yaml.gotmpl. Checked by values.schema.json.
-image: open-lakehouse/flink:dev   # docker/flink; a cloud profile must name an image its cluster can pull
+# `dev` is the tag `make images` gives every image built on your machine (docker/flink), for kind only. A cloud profile
+# must set a pinned image from a registry its cluster can pull, in profiles/<env>/values/stream-jobs.yaml.gotmpl.
+image: open-lakehouse/flink:dev
 imagePullPolicy: IfNotPresent
 # The deploy step (topics, schemas) runs as the namespace's own Kafka user, jobs as one user each.
 deploySecret: lakehouse-streaming

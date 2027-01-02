@@ -1,21 +1,20 @@
 ---
 name: add-streaming-job
-description: Add or change a streaming job (Kafka topic processed by Flink into Iceberg bronze or silver), or implement a phase of the streaming roadmap. Use for Kafka, Flink, streaming, real-time or event-ingestion requests.
+description: Add or change a streaming job (a Kafka topic that Flink writes to an Iceberg bronze table). Use when asked to ingest, stream or land events from Kafka. Not for changing the streaming platform itself (Kafka, schema registry, Flink operator, new layers).
 ---
 # Add a streaming job
 
-Read `docs/streaming.md` first. Its rules (S1–S12) and roadmap are the source of truth; this skill is the procedure.
+Read `docs/streaming.md` first. Its rules (S1–S12) are the source of truth; this skill is the procedure.
 The file format and how to run a job are in `docs/flink-jobs.md`; `streaming/purchases_demo` is the example to copy.
 `charts/stream-jobs` runs the streams listed in the profile's `streaming.jobs`; on kind, `make stream-up NAME=<name>` adds one.
 
-## 1. Find the current phase
-Read the roadmap table in `docs/streaming.md`; phases marked done are built. The target profile must set `streaming.backend`.
-If it does not, **its cluster cannot run a stream**: say so. For platform work, continue with the earliest unfinished phase
-(use `add-component` for registry entries, `add-backend` for broker backends). Never hand-write a `FlinkDeployment` as a shortcut.
+## 1. Check that the platform can run it
+The target profile must set `streaming.backend`. If it does not, **its cluster cannot run a stream**: say so and stop.
+Never hand-write a `FlinkDeployment` as a shortcut.
 
-## 2. Decide the layer
-Start with bronze (pattern A). Streaming sources then get silver from the same job (pattern B), because dbt schedules cannot
-meet a seconds target. Silver allows only row-level logic. Streaming gold needs a written justification. Check that no dbt model or pipeline writes the target table.
+## 2. Check the target table
+Jobs write bronze only for now (`docs/flink-jobs.md`). If the request needs another layer, say that it is platform work
+that is not built yet and stop. Check that no dbt model, pipeline or other stream writes the target table (S1).
 
 ## 3. Add the job
 1. Copy the demo directory under `streaming/`; the directory name is the stream name.

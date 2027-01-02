@@ -1,12 +1,16 @@
 # open-lakehouse — agent guide
 
-A Kubernetes-native open lakehouse: Airbyte → Iceberg (Apache Polaris catalog) on object storage, Spark (operator), Trino, Airflow, Superset.
+A Kubernetes-native open lakehouse for batch and streaming data, in Iceberg tables (Apache Polaris catalog) on object storage.
+- **Batch**: Airbyte → bronze, dbt on Trino → silver and gold, orchestrated by Airflow.
+- **Streaming**: Kafka (with a schema registry) → Flink → bronze, within seconds. A profile turns it on; today only `local` does.
+- **Shared**: Trino and Superset for queries, Spark (operator) for jobs and table maintenance.
+
 Runs 100% in-cluster (SeaweedFS + CloudNativePG) or against cloud backends (Azure ADLS/Flexible Server, AWS S3/RDS) by switching a **profile**.
 
 ## Mental model (read this first)
 1. **Registry** (`components/registry.yaml`) lists components, pinned chart versions, dependencies (`needs`), and which backend contracts they `use`.
-2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (seaweedfs|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `secrets`.
-3. **Contracts** (`docs/contracts.md`): components never talk to a cloud directly. They read Secret `<component>-db` and Secret `lakehouse-storage` (or workload identity). The `platform` chart (`charts/lakehouse-core`) produces these from whichever backend the profile selects.
+2. **Profile** (`profiles/<env>/profile.yaml`) selects backends: `storage` (seaweedfs|s3|adls), `postgres` (in-cluster|aws-rds|azure-flexible), `streaming` (none|strimzi), `secrets`.
+3. **Contracts** (`docs/contracts.md`): components never talk to a cloud directly. They read Secret `<component>-db`, Secret `lakehouse-storage` (or workload identity) and, for Kafka, Secret `lakehouse-streaming`. The `platform` chart (`charts/lakehouse-core`) produces these from whichever backend the profile selects.
 4. **Helmfile** (`helmfile.yaml.gotmpl`) generates releases from the registry and layers values:
    `components/<c>/values.yaml.gotmpl` → `backends/<kind>/<backend>/<c>.yaml.gotmpl` → `profiles/<env>/values/<c>.yaml.gotmpl`.
 

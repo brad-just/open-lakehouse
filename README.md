@@ -1,9 +1,13 @@
 # open-lakehouse
 
-A Kubernetes-native, cloud-portable open lakehouse: **Airbyte → Apache Iceberg (Polaris catalog) → Spark / Trino → Superset**, orchestrated by Airflow.
+A Kubernetes-native, cloud-portable open lakehouse for batch and streaming data, in Apache Iceberg tables (Polaris catalog):
+- **Batch**: **Airbyte → Iceberg → dbt on Trino**, orchestrated by Airflow.
+- **Streaming**: **Kafka → Flink → Iceberg**, queryable within seconds. A profile turns it on; today only `local` does.
+- **Shared**: Trino and Superset for queries, Spark for jobs and table maintenance.
+
 Run it entirely in a cluster on your laptop (SeaweedFS + PostgreSQL via CloudNativePG), or point the same components at Azure (ADLS Gen2, PostgreSQL Flexible Server) or AWS (S3, RDS) by switching a profile.
 
-> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset) is deployed and verified end to end on kind: Airbyte sync, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
+> **Status: early / pre-release.** The `local` profile (SeaweedFS, CloudNativePG, Polaris, Trino, Spark operator, Airbyte, Airflow, Superset, Kafka, schema registry, Flink operator) is deployed and verified end to end on kind: Airbyte sync, a demo stream from Kafka to Iceberg, Airflow DAG run on the KubernetesExecutor, Superset querying Trino, and all benchmark suites. The Azure and AWS profiles render and validate but have **not** been applied to a real cloud account. See [docs/architecture.md](docs/architecture.md#known-gaps--todo).
 
 ## Prerequisites
 | Tool | Why | Notes |
