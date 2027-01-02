@@ -220,9 +220,10 @@ def _encoded() -> bytes:
     return next(AvroEventSource(source, SCHEMA, 1).records()).value
 
 
-def _registry_answers(monkeypatch: pytest.MonkeyPatch, status: int) -> Decoder:
+def _registry_answers(monkeypatch: pytest.MonkeyPatch, status: int, body: object = None) -> Decoder:
     response = requests.Response()
     response.status_code = status
+    response._content = json.dumps(body).encode()
     monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
     return Decoder(SchemaRegistry("http://registry").fetch, SCHEMA)
 
@@ -245,6 +246,18 @@ def test_unknown_schema_and_corrupt_body_are_bad_records(monkeypatch: pytest.Mon
         _registry_answers(monkeypatch, 404).decode(_encoded())
     with pytest.raises(UndecodableRecordError):
         Decoder(lambda _: SCHEMA, SCHEMA).decode(_encoded()[:12])
+
+
+@pytest.mark.parametrize("definition", ['syntax = "proto3";', '{"type": "object"}'])
+def test_schema_that_is_not_avro_is_a_bad_record(monkeypatch: pytest.MonkeyPatch, definition: str) -> None:
+    """Retrying cannot help, so one such event must not stall the stream."""
+    with pytest.raises(UndecodableRecordError):
+        _registry_answers(monkeypatch, 200, {"schema": definition}).decode(_encoded())
+
+
+def test_answer_that_is_not_from_the_registry_is_an_outage(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError):
+        _registry_answers(monkeypatch, 200, {"message": "starting"}).decode(_encoded())
 
 
 def test_repo_checks_need_no_avro_library() -> None:

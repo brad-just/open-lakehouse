@@ -104,7 +104,7 @@ The sink table is created from the columns `bronze.sql` selects, marked `lakehou
 | Job stays `CREATED` | `kubectl -n streams get pods`: a `Pending` TaskManager means not enough CPU or memory. Startup takes 2–3 minutes |
 | Job restarts | `kubectl -n streams logs deploy/<name-with-dashes>`. It also restarts while the schema registry is down and it needs a schema it has not read yet |
 | A `FlinkStateSnapshot` will not delete | Its job is gone, and the operator needs it to remove the savepoint. Start the stream again, or set `spec.savepoint.disposeOnDelete: false` on the snapshot, which keeps the files |
-| No rows | Records in the `.dlq` topic mean they were not framed Avro, or their schema id is unknown |
+| No rows | Records in the `.dlq` topic mean they were not framed Avro, or their schema id is unknown or not an Avro schema |
 | `make validate` fails on `streams` | The message names the file and the problem |
 
 The deployment turns off PyFlink's environment logging, which would otherwise print the catalog and Kafka credentials. Keep that setting in `charts/stream-jobs`.

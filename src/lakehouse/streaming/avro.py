@@ -46,8 +46,8 @@ class Decoder:
             Field name to value, with timestamps as epoch milliseconds.
 
         Raises:
-            UndecodableRecordError: If the value is not a framed Avro record of a registered schema. Anything else, such
-                as a registry that does not answer, says nothing about the record and is raised as it is.
+            UndecodableRecordError: If the value is not a framed Avro record of a registered Avro schema. Anything else,
+                such as a registry that does not answer, says nothing about the record and is raised as it is.
         """
         if len(value) <= _HEADER.size or value[0] != 0:
             raise UndecodableRecordError("not a framed Avro record")
@@ -57,7 +57,10 @@ class Decoder:
                 schema = self._fetch(schema_id)
             except UnknownSchemaError as error:
                 raise UndecodableRecordError(str(error)) from error
-            self._parsed[schema_id] = fastavro.parse_schema(schema)
+            try:
+                self._parsed[schema_id] = fastavro.parse_schema(schema)
+            except Exception as error:  # noqa: BLE001 - many types for a schema that is not Avro, and no I/O here
+                raise UndecodableRecordError(f"schema {schema_id} is not Avro: {error}") from error
         body = io.BytesIO(value[_HEADER.size :])
         try:
             record = fastavro.schemaless_reader(body, self._parsed[schema_id], self._reader)
