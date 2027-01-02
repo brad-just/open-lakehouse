@@ -84,6 +84,22 @@ def test_airflow_dag_run():
     run_dag("lakehouse_smoke")
 
 
+@pytest.mark.component("airflow")
+@pytest.mark.component("trino")
+@pytest.mark.component("stream-jobs")
+@pytest.mark.flow
+@pytest.mark.slow
+def test_stream_gold_counts_every_event_once(sql):
+    """Airflow -> dbt builds gold from the silver table a stream wrote. The stream need not be running."""
+    if not sql("show tables from iceberg.silver like 'purchases_demo'"):
+        pytest.skip("no silver table yet: run `make stream-up NAME=purchases_demo` and send events")
+    events = "select count(distinct event_id) from iceberg.silver.purchases_demo"
+    before = sql(events)[0][0]
+    run_dag("stream_purchases_demo", timeout=900)
+    counted = sql("select sum(purchases) from iceberg.gold.purchases_demo_hourly")[0][0]
+    assert before <= counted <= sql(events)[0][0]
+
+
 @pytest.mark.component("superset")
 @pytest.mark.component("trino")
 @pytest.mark.flow

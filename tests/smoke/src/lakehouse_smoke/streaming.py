@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import os
 import re
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
 
+import requests
 from kubernetes import client
 from pydantic import BaseModel, ConfigDict
 
@@ -108,8 +110,57 @@ def kill(target: StreamingTarget, component: str) -> str:
     return str(running[0])
 
 
+def sources(target: StreamingTarget) -> list[str]:
+    """The operators of the running job that read from outside, from Flink's own description of its plan.
+
+    Args:
+        target: Stream under test.
+
+    Returns:
+        Description of each operator that has no input.
+    """
+    api = env.url(target.namespace, f"{target.spec.job_name}-rest", 8081)
+    (job,) = [j for j in requests.get(f"{api}/jobs", timeout=30).json()["jobs"] if j["status"] == "RUNNING"]
+    nodes = requests.get(f"{api}/jobs/{job['id']}/plan", timeout=30).json()["plan"]["nodes"]
+    return [node["description"] for node in nodes if not node.get("inputs")]
+
+
+def upgrade_from_savepoint(target: StreamingTarget, timeout: float = 900) -> str:
+    """Restart the job through a savepoint, as an upgrade with ``upgradeMode: savepoint`` does.
+
+    Args:
+        target: Stream under test.
+        timeout: Seconds to wait for the job to run again.
+
+    Returns:
+        Path of the savepoint the job was restored from.
+    """
+    _patch(target, {"restartNonce": time.time_ns() // 10**9, "job": {"upgradeMode": "savepoint"}})
+    try:
+
+        def restored() -> str | None:
+            job = deployment(target) or {}
+            status = job.get("status", {})
+            settled = status.get("observedGeneration") == job["metadata"]["generation"]
+            stable = status.get("reconciliationStatus", {}).get("state") == "DEPLOYED"
+            state = status.get("jobStatus", {})
+            return state.get("upgradeSavepointPath") if settled and stable and state.get("state") == "RUNNING" else None
+
+        return env.wait_for(restored, timeout=timeout, what=f"{target.spec.job_name} to run from a savepoint") or ""
+    finally:
+        _patch(target, {"job": {"upgradeMode": "last-state"}})
+
+
+def _patch(target: StreamingTarget, spec: dict[str, Any]) -> None:
+    env.custom().patch_namespaced_custom_object(
+        "flink.apache.org", "v1beta1", target.namespace, "flinkdeployments", target.spec.job_name, {"spec": spec}
+    )
+
+
 def publish(target: StreamingTarget, run_id: str, count: int, rate: int) -> Sent:
     """Run the synthetic producer as a pod and report what it sent.
+
+    Publishing the same run twice repeats every event of it, with the same ``event_id``.
 
     Args:
         target: Stream under test.
@@ -129,7 +180,7 @@ def publish(target: StreamingTarget, run_id: str, count: int, rate: int) -> Sent
         "--topic": target.spec.source.topic,
     }
     command = ["-m", "lakehouse.streaming.cli", "--avro", *(str(part) for pair in args.items() for part in pair)]
-    log = run_client(f"smoke-produce-{run_id.removeprefix('smoke-')}", command)
+    log = run_client(f"smoke-produce-{uuid.uuid4().hex[:8]}", command)
     total = re.search(r"sent (\d+) records", log)
     assert total, log
     kinds = dict(re.findall(r"(\w+)=(\d+)", log))
