@@ -83,7 +83,7 @@ def _upstream(transformations: Iterable[Transformation]) -> Iterator[Transformat
         node = pending.pop()
         if node.getId() not in seen:
             seen.add(node.getId())
-            pending += node.getInputs()
+            pending.extend(node.getInputs())  # not `+=`: a Java list would try to do the adding
             yield node
 
 

@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import pytest
@@ -11,6 +12,19 @@ class _Class:
 
     def getSimpleName(self) -> str:  # noqa: N802
         return self.name
+
+
+class _JavaList:
+    """Like py4j's: it can be read, but not added to a Python list."""
+
+    def __init__(self, items: list["Node"]) -> None:
+        self._items = items
+
+    def __iter__(self) -> Iterator["Node"]:
+        return iter(self._items)
+
+    def __radd__(self, other: object) -> None:
+        raise AttributeError("'list' object has no attribute '_get_object_id'")
 
 
 @dataclass
@@ -29,8 +43,8 @@ class Node:
     def getName(self) -> str:  # noqa: N802
         return self.name
 
-    def getInputs(self) -> list["Node"]:  # noqa: N802
-        return self.inputs
+    def getInputs(self) -> _JavaList:  # noqa: N802
+        return _JavaList(self.inputs)
 
     def getClass(self) -> _Class:  # noqa: N802
         return _Class(self.kind)
