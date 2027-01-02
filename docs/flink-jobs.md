@@ -67,7 +67,9 @@ streaming:
 
 Each job has its own Kafka user, which can read only its topic and write only its dead-letter topic, and catalog level `stream` (creates and appends to tables in `bronze` and `silver`, drops none).
 
-`make stream-up` and `stream-down` deploy the same chart with one stream more or less. They do not change the profile, so the next `make up` goes back to `streaming.jobs`. After adding a job to the profile, run the whole `make up`, not `COMPONENT=stream-jobs`: the platform and Kafka releases create its credentials.
+`make stream-up` and `stream-down` deploy the same chart with one stream more or less. They do not change the profile, so the next `make up` goes back to `streaming.jobs`. `stream-up` also runs `polaris-init` from a freshly built image, so a cluster set up by an older version gets the access level the jobs need. After adding a job to the profile, run the whole `make up`, not `COMPONENT=stream-jobs`: the platform and Kafka releases create its credentials.
+
+**Updating an existing cluster with `make up`:** rebuild the images first, `make images load-images up`. With an old `bench` image, `polaris-init` succeeds without creating access level `stream`, and the jobs cannot log in to the catalog.
 
 ## Add your own stream
 
@@ -89,7 +91,7 @@ Each job has its own Kafka user, which can read only its topic and write only it
 3. Edit `schema.avsc`. Supported field types: `string`, `long`, `int`, `double`, `boolean`, `timestamp-millis`, and `["null", <type>]`. Names may not start with `_`. Anything else fails `make validate`.
 4. Edit `bronze.sql`: a single `SELECT ... FROM events`, without `INSERT` or a trailing statement. `events` has every schema field plus `_kafka_topic`, `_kafka_partition`, `_kafka_offset` and `_ingested_at`, and the `SELECT` must keep those four (rule S9). A `timestamp-millis` field arrives as epoch milliseconds: convert it with `TO_TIMESTAMP_LTZ(col, 3)`. Quote reserved words with backticks (`` `sequence` ``).
 5. Edit `silver.sql`, or delete it together with the `silver` block. Also a single `SELECT`, row by row, from `deduplicated` (or from `events` without `silver.deduplicate`). It has the same columns as `events`.
-6. For gold, add `dbt/models/<name>/` (a source for the silver table, `gold/*.sql`, `schema.yml`) and a block in `dbt/dbt_project.yml`, as for a [pipeline](pipelines.md#adding-a-pipeline). Models must cope with a repeated key: silver drops repeats only within the window.
+6. For gold, add `dbt/models/<name>/` (a source for the silver table with `config: {tags: [<name>]}`, or its tests never run, `gold/*.sql`, `schema.yml`) and a block in `dbt/dbt_project.yml`, as for a [pipeline](pipelines.md#adding-a-pipeline). Models must cope with a repeated key: silver drops repeats only within the window.
 7. `make validate`, then `make stream-up NAME=<name>`, or add it to `streaming.jobs` and `make up`.
 
 Each table is created from the columns its SQL selects, marked `lakehouse.maintenance.class=streaming` so [maintenance](maintenance.md) compacts it hourly.
@@ -154,7 +156,7 @@ Bronze has every event once. Silver has forgotten what it had seen, so repeats o
 |---|---|
 | Deploy fails on `stream-jobs-prepare` | `kubectl -n streams logs job/stream-jobs-prepare`: the registry refused the schema, or Kafka was not reachable within 8 minutes |
 | `Manual restore required` in the job's status | The new version failed on start: see [when the old state does not fit](#when-the-old-state-does-not-fit) |
-| `UnstableOperatorError` in the JobManager log | The SQL needs an operator that may keep state and has no fixed ID. Keep `bronze.sql` and `silver.sql` to row-level work |
+| `UnstableOperatorError` in the JobManager log | The SQL needs an operator that may keep state and has no fixed ID. Keep `bronze.sql` and `silver.sql` to row-level work. The job checks this before it creates or changes a table |
 | Job stays `CREATED` | `kubectl -n streams get pods`: a `Pending` TaskManager means not enough CPU or memory. Startup takes 2–3 minutes |
 | Job restarts | `kubectl -n streams logs deploy/<name-with-dashes>`. It also restarts while the schema registry is down and it needs a schema it has not read yet |
 | A `FlinkStateSnapshot` will not delete | Its job is gone, and the operator needs it to remove the savepoint. Start the stream again, or set `spec.savepoint.disposeOnDelete: false` on the snapshot, which keeps the files |

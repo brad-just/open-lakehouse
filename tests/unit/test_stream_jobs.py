@@ -119,6 +119,9 @@ def test_gold_may_share_a_silver_tables_name(tmp_path: Path) -> None:
     [
         ("silver.sql", "FROM deduplicated", "FROM events", "must read deduplicated"),
         ("silver.sql", "FROM deduplicated", "FROM deduplicated d JOIN events e ON TRUE", "not JOIN"),
+        ("silver.sql", "FROM deduplicated", "FROM deduplicated d, events e", "must read deduplicated once"),
+        ("silver.sql", "  quantity,", "  COUNT(*) AS quantity,", "not COUNT()"),
+        ("silver.sql", "  quantity,", "  quantity, EXTRACT(HOUR FROM event_time) AS h,", None),
         ("silver.sql", "WHERE", "-- GROUP BY in a comment is fine\nWHERE 'JOIN' <> '' AND", None),
         ("silver.sql", "WHERE", "GROUP  BY event_id --", "not GROUP BY"),
         ("stream.yaml", "key: [event_id]", "key: [nope]", "nope must be a schema field"),

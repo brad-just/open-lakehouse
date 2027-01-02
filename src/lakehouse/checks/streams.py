@@ -8,14 +8,11 @@ from pydantic import ValidationError
 
 from lakehouse.checks.base import Check, Finding, RepoContext, describe
 from lakehouse.checks.dbt import DbtProject
+from lakehouse.checks.flink_sql import summarize
 from lakehouse.models.avro import AvroSchema
 from lakehouse.models.stream import LINEAGE_COLUMNS, MODEL_FILE, SILVER_FILE, StreamSpec
 
 # Table maintenance cleans the warehouse, so job state must never be there.
-# Row-level work only: anything else needs state or a design the runner does not provide (docs/streaming.md, S6).
-_NOT_ROW_LEVEL = re.compile(
-    r"\b(JOIN|GROUP\s+BY|ORDER\s+BY|DISTINCT|OVER|UNION|INTERSECT|EXCEPT|HAVING|LIMIT|MATCH_RECOGNIZE)\b", re.IGNORECASE
-)
 _STATE_URL = re.compile(r"^\s*stateUrl:\s*\w+://[^/\s]+/flink$", re.MULTILINE)
 
 
@@ -106,12 +103,13 @@ def _silver_problems(directory: Path, spec: StreamSpec, schema: AvroSchema) -> l
     if not path.is_file():
         return [f"no {SILVER_FILE} next to it"]
     out = []
-    sql = _code(path)
-    if found := sorted({re.sub(r"\s+", " ", word).upper() for word in _NOT_ROW_LEVEL.findall(sql)}):
-        out.append(f"{SILVER_FILE} may only do row-level work, not {', '.join(found)}")
+    select = summarize(path.read_text(encoding="utf-8"))
+    if select.not_row_level:
+        out.append(f"{SILVER_FILE} may only do row-level work, not {', '.join(select.not_row_level)}")
     view = spec.silver.source_view
-    if {name.strip("`").lower() for name in re.findall(r"\bFROM\s+([\w.`]+)", sql, re.IGNORECASE)} != {view}:
-        out.append(f"{SILVER_FILE} must read {view}, and nothing else")
+    # Once: reading it twice is a join, whatever the syntax.
+    if select.tables != [view]:
+        out.append(f"{SILVER_FILE} must read {view} once, and nothing else")
     required = {field.name for field in schema.fields if not field.optional}
     # NULL keys would all count as one event.
     if spec.silver.deduplicate and (bad := [key for key in spec.silver.deduplicate.key if key not in required]):

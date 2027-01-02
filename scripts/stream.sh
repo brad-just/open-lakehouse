@@ -13,6 +13,7 @@ job=${name//_/-}
 jobs_ns=streams
 client_ns=lakehouse-bench
 image=open-lakehouse/flink:dev
+tools_image=open-lakehouse/bench:dev   # polaris-init runs in it
 cluster=${CLUSTER:-lakehouse}
 
 [[ -f "streaming/${name}/stream.yaml" ]] || { echo "no streaming/${name}/stream.yaml" >&2; exit 1; }
@@ -27,14 +28,32 @@ deployed() { # names of the streams that run now
   kubectl -n "${jobs_ns}" get flinkdeployments -o name --ignore-not-found | sed 's#.*/##; s/-/_/g'
 }
 
-deploy() { # deploy exactly the streams named on stdin
+deploy() { # deploy exactly the streams named on stdin; `deploy logins` also creates the catalog logins
   local values
   values=$(mktemp)
   { echo "streaming:"; echo "  jobs: [$(sort -u | paste -sd, -)]"; } >"${values}"
+  if [[ "${1:-}" == logins ]]; then
+    # A cluster set up by an older version lacks the jobs' access level. Platform first: it has the credentials.
+    # `sync`, because `apply` does nothing when only the code behind the image tag changed.
+    helmfile -e "${PROFILE:-local}" --state-values-file "${values}" -l component=platform \
+      apply --skip-diff-on-install --suppress-secrets
+    helmfile -e "${PROFILE:-local}" --state-values-file "${values}" -l component=polaris-init sync
+  fi
   # platform and kafka too: each job has its own credentials and Kafka user.
   helmfile -e "${PROFILE:-local}" --state-values-file "${values}" \
     -l component=platform -l component=kafka -l component=stream-jobs apply --skip-diff-on-install --suppress-secrets
   rm -f "${values}"
+}
+
+build() { # build an image and load it into the cluster if it is new there: build <image> <dockerfile>
+  local old new
+  old=$(docker image inspect -f '{{.Id}}' "$1" 2>/dev/null || true)
+  docker build -q -f "$2" -t "$1" . >/dev/null
+  new=$(docker image inspect -f '{{.Id}}' "$1")
+  if [[ "${old}" != "${new}" ]] || ! docker exec "${cluster}-control-plane" crictl inspecti -q "docker.io/$1" >/dev/null 2>&1; then
+    kind load docker-image "$1" --name "${cluster}"
+  fi
+  [[ "${old}" == "${new}" ]] || changed=1
 }
 
 run_client() { # run `python <args>` once in the job image, show its log and remove the pod
@@ -74,15 +93,12 @@ wait_running() { # until the operator has rolled out the current spec and the jo
 
 case "${action}" in
   up)
-    old=$(docker image inspect -f '{{.Id}}' "${image}" 2>/dev/null || true)
-    docker build -q -f docker/flink/Dockerfile -t "${image}" . >/dev/null
-    new=$(docker image inspect -f '{{.Id}}' "${image}")
-    if [[ "${old}" != "${new}" ]] || ! docker exec "${cluster}-control-plane" crictl inspecti -q "docker.io/${image}" >/dev/null 2>&1; then
-      kind load docker-image "${image}" --name "${cluster}"
-    fi
+    build "${tools_image}" docker/bench/Dockerfile
+    changed=""
+    build "${image}" docker/flink/Dockerfile
     running=$(deployed)
-    printf '%s\n' "${running}" "${name}" | sed '/^$/d' | deploy
-    if [[ "${old}" != "${new}" ]] && grep -qx "${name}" <<<"${running}"; then
+    printf '%s\n' "${running}" "${name}" | sed '/^$/d' | deploy logins
+    if [[ -n "${changed}" ]] && grep -qx "${name}" <<<"${running}"; then
       # The tag did not change, so the job must be told to restart for the new code. It keeps its state.
       kubectl -n "${jobs_ns}" patch flinkdeployment "${job}" --type merge -p "{\"spec\":{\"restartNonce\":$(date +%s)}}"
     fi

@@ -6,6 +6,7 @@ sources:
       within an hour is dropped there; a later repeat gets through, so event_id is not unique forever.
     database: iceberg
     schema: silver
+    config: {tags: [purchases_demo]}   # or `dbt build --select tag:purchases_demo` skips the tests below
     tables:
       - name: purchases_demo
         columns:

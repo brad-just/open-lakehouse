@@ -17,7 +17,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from pyflink.common import Row
 from pyflink.datastream import StreamExecutionEnvironment
-from pyflink.table import DataTypes, StreamTableEnvironment
+from pyflink.table import DataTypes, ExplainDetail, StreamTableEnvironment
 from pyflink.table.udf import ScalarFunction, udf
 
 from lakehouse.models.avro import columns
@@ -110,20 +110,39 @@ def _ensure_sink(table_env: StreamTableEnvironment, sink: str, wanted: dict[str,
         table_env.execute_sql(f"ALTER TABLE {sink} ADD ({added})")
 
 
-def _insert(table_env: StreamTableEnvironment, table: str, model: Path) -> str:
-    """Make a table ready for a model's rows.
+def _create_rows(table_env: StreamTableEnvironment, model: Path, deduplicates: bool) -> str:
+    """Create the view of a model's rows, and refuse a model the job could not run.
 
     Args:
         table_env: Where the views the model reads are defined.
+        model: File with one ``SELECT``.
+        deduplicates: Whether the job de-duplicates.
+
+    Returns:
+        The view's name.
+
+    Raises:
+        UnstableOperatorError: If the model needs an operator that may keep state.
+    """
+    view = f"{model.stem}_rows"
+    table_env.execute_sql(f"CREATE TEMPORARY VIEW {view} AS {model.read_text(encoding='utf-8').strip().rstrip(';')}")
+    plan = table_env.explain_sql(f"SELECT * FROM {view}", ExplainDetail.JSON_EXECUTION_PLAN)
+    operator_ids.refuse_unknown(plan, deduplicates)
+    return view
+
+
+def _insert(table_env: StreamTableEnvironment, table: str, view: str) -> str:
+    """Make a table ready for a model's rows.
+
+    Args:
+        table_env: Where the view is defined.
         table: ``<namespace>.<table>``. Its namespace is created with the catalog (polaris-init); the job's access level
             may not create one.
-        model: File with one ``SELECT``. The table takes its columns from it, so a stream needs no DDL.
+        view: The model's rows. The table takes its columns from it, so a stream needs no DDL.
 
     Returns:
         The ``INSERT`` statement.
     """
-    view = f"{model.stem}_rows"
-    table_env.execute_sql(f"CREATE TEMPORARY VIEW {view} AS {model.read_text(encoding='utf-8').strip().rstrip(';')}")
     wanted = _described(table_env, view)
     _ensure_sink(table_env, f"{CATALOG}.{table}", wanted)
     # By name, because an added column is last in the table wherever the model has it.
@@ -208,10 +227,12 @@ def run(stream_dir: Path, settings: JobSettings, connection: KafkaConnection) ->
     if deduplicate:
         _create_deduplicated(table_env, deduplicate, names)
 
+    models = {spec.sink.table: MODEL_FILE} | ({spec.silver.table: SILVER_FILE} if spec.silver else {})
+    # Every model is checked before the first table is touched: the job may not drop a table, or a column, it got wrong.
+    rows = {table: _create_rows(table_env, stream_dir / file, bool(deduplicate)) for table, file in models.items()}
     statements = table_env.create_statement_set()
-    statements.add_insert_sql(_insert(table_env, spec.sink.table, stream_dir / MODEL_FILE))
-    if spec.silver:
-        statements.add_insert_sql(_insert(table_env, spec.silver.table, stream_dir / SILVER_FILE))
+    for table, view in rows.items():
+        statements.add_insert_sql(_insert(table_env, table, view))
     statements.add_insert_sql("INSERT INTO dead_letters SELECT val FROM parsed WHERE e IS NULL")
     # Planned into the DataStream environment instead of executed directly, because only there can operators get IDs.
     # PyFlink has no public way to reach them (`_j_stream_execution_environment`): check this when Flink is upgraded.

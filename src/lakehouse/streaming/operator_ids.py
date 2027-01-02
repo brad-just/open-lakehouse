@@ -9,16 +9,31 @@ import re
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any, Protocol
 
+from pydantic import BaseModel
+
 _ICEBERG_SINK = "IcebergSink "
 _ICEBERG_ROLES = {"IcebergFilesCommitter": "committer", "IcebergStreamWriter": "writer"}
 # Flink's names for operators that keep nothing between records. Any other operator is refused, not guessed at.
 _STATELESS = re.compile(r"^(Python)?(Calc|Correlate)\[|^ConstraintEnforcer\[")
+_DEDUPLICATE = "Deduplicate["
+_PLAN_HEADING = "== Physical Execution Plan =="
 # These only route records: there is no operator behind them.
 _ROUTING = ("PartitionTransformation", "UnionTransformation")
 
 
 class UnstableOperatorError(RuntimeError):
     """An operator may keep state but has no fixed ID, so a later upgrade could lose that state."""
+
+
+class _PlannedOperator(BaseModel):
+    """One operator in the JSON that Flink's ``EXPLAIN`` prints."""
+
+    type: str  # its name
+    pact: str
+
+
+class _Plan(BaseModel):
+    nodes: list[_PlannedOperator]
 
 
 class Transformation(Protocol):
@@ -43,6 +58,22 @@ class Transformation(Protocol):
     def setUid(self, uid: str) -> None:  # noqa: N802 - Java name
         """Fix the operator ID."""
         ...
+
+
+def refuse_unknown(explanation: str, deduplicates: bool) -> None:
+    """Refuse a query with an operator that `assign` would refuse, before its table exists.
+
+    Args:
+        explanation: What Flink explains about the query, with ``JSON_EXECUTION_PLAN``.
+        deduplicates: Whether the job de-duplicates, which is the one stateful step it may have.
+
+    Raises:
+        UnstableOperatorError: If an operator may keep state and is not known.
+    """
+    for node in _Plan.model_validate_json(explanation.partition(_PLAN_HEADING)[2]).nodes:
+        known = node.pact == "Data Source" or _STATELESS.match(node.type)
+        if not known and not (deduplicates and node.type.startswith(_DEDUPLICATE)):
+            raise UnstableOperatorError(f"operator {node.type} may keep state, and has no fixed ID")
 
 
 def assign(transformations: Iterable[Transformation], catalog: str, deduplicate_key: Sequence[str]) -> list[str]:
@@ -107,7 +138,7 @@ def _uid(node: Transformation, table: str | None, deduplicate_key: Sequence[str]
         return "source"
     if kind == "SinkTransformation" and name.startswith("dead_letters["):
         return "dead-letters"
-    if name.startswith("Deduplicate[") and deduplicate_key:
+    if name.startswith(_DEDUPLICATE) and deduplicate_key:
         return f"deduplicate:{','.join(deduplicate_key)}"
     if kind in _ROUTING or _STATELESS.match(name):
         return None

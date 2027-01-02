@@ -1,9 +1,10 @@
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import pytest
 
-from lakehouse.streaming.operator_ids import UnstableOperatorError, assign
+from lakehouse.streaming.operator_ids import UnstableOperatorError, assign, refuse_unknown
 
 
 @dataclass
@@ -103,3 +104,24 @@ def test_two_operators_cannot_share_an_id() -> None:
     rows = Node(1, "Calc[1]")
     with pytest.raises(UnstableOperatorError, match="two operators"):
         assign([_iceberg(10, "bronze.t", rows), _iceberg(20, "bronze.t", rows)], "lh", ())
+
+
+def _explained(*operators: str) -> str:
+    """As Flink 2.3.1 prints it, without the fields that are not read."""
+    source = {"id": 1, "type": "Source: KafkaSource-default_catalog.default_database.source", "pact": "Data Source"}
+    nodes = [source, *({"id": 2, "type": name, "pact": "Operator"} for name in operators)]
+    return "== Abstract Syntax Tree ==\nLogicalProject\n\n== Physical Execution Plan ==\n" + json.dumps(
+        {"nodes": nodes}
+    )
+
+
+def test_planned_model_is_accepted() -> None:
+    refuse_unknown(_explained("PythonCalc[5]", "Calc[6]", "Deduplicate[8]", "Calc[9]"), deduplicates=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "deduplicates"), [("GroupAggregate[11]", True), ("Join[4]", True), ("Deduplicate[8]", False)]
+)
+def test_planned_model_that_may_keep_state_is_refused(name: str, deduplicates: bool) -> None:
+    with pytest.raises(UnstableOperatorError, match="may keep state"):
+        refuse_unknown(_explained("Calc[6]", name), deduplicates)
